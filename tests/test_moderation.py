@@ -5,7 +5,7 @@ import discord
 import pytest
 
 from src.bot.cogs import moderation
-from src.bot.cogs.moderation import Moderation, mute_duration, rounded_mute_duration
+from src.bot.cogs.moderation import Moderation, is_about_a_week, mute_duration
 
 
 NOW = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
@@ -26,28 +26,22 @@ def until(**kwargs):
 
 
 @pytest.mark.parametrize("left, expected", [
-    (dict(days=6, hours=23), "a week"),
-    (dict(days=6, hours=23, minutes=59, seconds=58), "a week"),
-    (dict(weeks=1), "a week"),
-    (dict(days=13, hours=23), "2 weeks"),
-    (dict(days=27, hours=23, minutes=59), "4 weeks"),
-    (dict(days=10), "10 days"),
-    (dict(hours=23, minutes=59, seconds=59), "a day"),
-    (dict(days=1, hours=13), "2 days"),
-    (dict(minutes=59, seconds=59), "an hour"),
-    (dict(hours=2, minutes=10), "2 hours"),
-    (dict(minutes=9, seconds=59), "10 minutes"),
-    (dict(minutes=4, seconds=58), "5 minutes"),
-    (dict(seconds=59.6), "a minute"),
-    (dict(seconds=30), "30 seconds"),
-    (dict(seconds=0), "a second"),
+    (dict(days=7), True),
+    (dict(days=6, hours=23, minutes=59, seconds=58), True),
+    (dict(days=6, hours=23, minutes=50), True),
+    (dict(days=6, hours=23, minutes=31), True),
+    (dict(days=6, hours=23, minutes=29), False),
+    (dict(days=6, hours=22), False),
+    (dict(days=7, hours=1), False),
+    (dict(days=14), False),
+    (dict(hours=23, minutes=59), False),
 ])
-def test_rounded_mute_duration(frozen_now, left, expected):
-    assert rounded_mute_duration(until(**left)) == expected
+def test_is_about_a_week(frozen_now, left, expected):
+    assert is_about_a_week(until(**left)) is expected
 
 
 def test_muted_command_duration_is_not_rounded(frozen_now):
-    assert mute_duration(until(days=6, hours=23)) == "6 days and 23 hours"
+    assert mute_duration(until(days=6, hours=23, minutes=58)) == "6 days, 23 hours, and 58 minutes"
 
 
 class FakeChannel:
@@ -76,10 +70,16 @@ def announce(method, member):
     return channel.sent
 
 
-def test_mute_start_announcement_is_rounded(frozen_now):
-    sent = announce("announce_mute_start", FakeMember(until(days=6, hours=23)))
+def test_week_mute_announcement_is_rounded(frozen_now):
+    sent = announce("announce_mute_start", FakeMember(until(days=6, hours=23, minutes=58)))
 
     assert sent[0][0] == "**snom** got muted for a week, lmao 🤣"
+
+
+def test_other_mute_announcements_are_exact(frozen_now):
+    sent = announce("announce_mute_start", FakeMember(until(minutes=9, seconds=59)))
+
+    assert sent[0][0] == "**snom** was muted for 9 minutes and 59 seconds"
 
 
 def test_mute_cease_announcement_pings_member(frozen_now):
