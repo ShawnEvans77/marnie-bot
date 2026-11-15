@@ -1,7 +1,10 @@
 from discord.ext import commands
-from ..helpers import display_name
-from ...utils.text import plural
+from ..helpers import display_name, find_member
+from ...utils.text import duration, plural
+from collections import Counter
 import discord, asyncio, datetime
+
+TOP_MUTED_COUNT = 3
 
 
 def is_timed_out(member: discord.Member) -> bool:
@@ -13,28 +16,36 @@ def is_timed_out(member: discord.Member) -> bool:
 def mute_duration(timed_out_until: datetime.datetime) -> str:
     '''Formats how long is left on a timeout, like "1 hour and 5 minutes".'''
 
-    total = max(0, int((timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds()))
-    days, rem_hours = total // 86400, total % 86400
-    hours, rem_min = rem_hours // 3600, rem_hours % 3600
-    minutes, rem_sec = rem_min // 60, rem_min % 60
-    duration_parts = []
+    return duration((timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds())
 
-    if days > 0:
-        duration_parts.append(plural(days, 'day'))
-    if hours > 0:
-        duration_parts.append(plural(hours, 'hour'))
-    if minutes > 0:
-        duration_parts.append(plural(minutes, 'minute'))
-    if rem_sec > 0 or not duration_parts:
-        duration_parts.append(plural(rem_sec, 'second'))
 
-    if len(duration_parts) == 1:
-        return duration_parts[0]
+def top_muted_message(mute_counts: Counter, name_for) -> str:
+    '''Formats the most-muted members since Marnie last started.
 
-    if len(duration_parts) == 2:
-        return " and ".join(duration_parts)
+    mute_counts maps a member id to how many times they were muted. name_for maps a member id to a
+    display name, or None for people who can't be found (like members who left the server), who are skipped.'''
 
-    return f"{', '.join(duration_parts[:-1])}, and {duration_parts[-1]}"
+    ranked = []
+
+    for member_id, count in mute_counts.most_common():
+        name = name_for(member_id)
+        if name is None:
+            continue
+
+        ranked.append((name, count))
+        if len(ranked) == TOP_MUTED_COUNT:
+            break
+
+    if not ranked:
+        return "nobody has been muted since i woke up. none to list! 😇"
+
+    medals = ("🥇", "🥈", "🥉")
+    lines = ["**most muted** since i woke up:"]
+
+    for place, (name, count) in enumerate(ranked):
+        lines.append(f"{medals[place]} **{discord.utils.escape_markdown(name.lower())}** - {plural(count, 'mute')}")
+
+    return "\n".join(lines)
 
 
 DISCORD_MUTE_PRESETS = [
@@ -84,12 +95,13 @@ async def fetch_fresh_member(guild: discord.Guild, member_id: int) -> discord.Me
 
 
 class Moderation(commands.Cog):
-    '''!muted, plus announcing when members are muted and unmuted.'''
+    '''!muted, !mutecount, and !topmute, plus announcing when members are muted and unmuted.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.last_spoken_channels = {}
         self.mute_cease_tasks = {}
+        self.mute_counts = {}
 
     def cog_unload(self):
         for task in self.mute_cease_tasks.values():
@@ -114,6 +126,46 @@ class Moderation(commands.Cog):
                 answer += f" {mute_duration(present_member.timed_out_until)}\n"
 
         await ctx.send(answer if len(answer) != 0 else "nobody is muted right now")
+
+    @commands.command()
+    async def mutecount(self, ctx, *, query: str = None):
+        if ctx.guild is None:
+            await ctx.send("i can only count mutes inside a server, silly!")
+            return
+
+        member = ctx.author if query is None else find_member(ctx.guild, query)
+        if member is None:
+            await ctx.send(f"i couldn't find anybody named \"{query}\"... check their spelling?")
+            return
+
+        count = self.mute_counts.get(ctx.guild.id, Counter())[member.id]
+        name = discord.utils.escape_markdown(display_name(member).lower())
+
+        await ctx.send(
+            f"**{name}** has been muted {'once' if count == 1 else plural(count, 'time')} since i woke up"
+            + (", lmao 🤣" if count >= 3 else "!"),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    @commands.command()
+    async def topmute(self, ctx):
+        if ctx.guild is None:
+            await ctx.send("i can only count mutes inside a server, silly!")
+            return
+
+        def name_for(member_id: int) -> str | None:
+            member = ctx.guild.get_member(member_id)
+            return display_name(member) if member is not None else None
+
+        await ctx.send(
+            top_muted_message(self.mute_counts.get(ctx.guild.id, Counter()), name_for),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    def count_mute(self, member: discord.Member):
+        '''Adds one to a member's mute count for their server.'''
+
+        self.mute_counts.setdefault(member.guild.id, Counter())[member.id] += 1
 
     @commands.Cog.listener()
     async def on_ready(self):
@@ -141,6 +193,7 @@ class Moderation(commands.Cog):
         if not now_timed_out:
             return
 
+        self.count_mute(after)
         await self.announce_mute_start(after)
         self.schedule_mute_cease(after)
 

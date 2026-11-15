@@ -77,6 +77,9 @@ All of her commands are as follows:
 * !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username or nickname.
 * !**wc** {query} - Sends a word cloud image from up to 10000 recent channel messages. Query can be a server username or nickname, and filters to that person's words inside the same 10000-message window.
 * !**muted** - Lists all timed out server members and the amount of time they are timed out for.
+* !**mutecount** {user} - Says how many times a member was muted since Marnie last started. With no query, it counts your own mutes. With a query, it looks up a username or nickname.
+* !**topmute** - Lists the top 3 most muted members since Marnie last started. People who left the server are not counted.
+* !**uptime** - Says how long Marnie has been online, and when she was last turned on.
 * !**sprite** {pokemon} - Returns a Pokemon's sprite. Like !dt, you can query Pokemon by their name or dex number.
 * !**shiny** {pokemon} - Returns a Pokemon's shiny sprite. Like !dt, you can query Pokemon by their name or dex number.
 * !**randsprite** - Returns a random Pokemon's sprite.

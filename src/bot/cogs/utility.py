@@ -2,14 +2,23 @@ from discord.ext import commands
 from .. import help_menu
 from ..helpers import display_name, find_member, find_user
 from ...constants.output import command
-import random
+from ...utils.text import duration
+import random, datetime
 
 
 class Utility(commands.Cog):
-    '''General commands: !help, !pick, and !id.'''
+    '''General commands: !help, !pick, !id, and !uptime.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self.started_at = datetime.datetime.now(datetime.UTC)
+
+    @commands.command()
+    async def uptime(self, ctx):
+        online_for = duration((datetime.datetime.now(datetime.UTC) - self.started_at).total_seconds())
+        started = int(self.started_at.timestamp())
+
+        await ctx.send(f"i've been online for **{online_for}**! i was last turned on <t:{started}:f>.")
 
     @commands.command(name="help")
     async def help_(self, ctx):
