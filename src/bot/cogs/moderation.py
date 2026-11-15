@@ -37,6 +37,32 @@ def mute_duration(timed_out_until: datetime.datetime) -> str:
     return f"{', '.join(duration_parts[:-1])}, and {duration_parts[-1]}"
 
 
+ROUNDING_UNITS = [('week', 604800), ('day', 86400), ('hour', 3600), ('minute', 60), ('second', 1)]
+
+
+def rounded_mute_duration(timed_out_until: datetime.datetime) -> str:
+    '''Rounds how long is left on a timeout to the nearest single unit, like "a week" for 6 days 23 hours.'''
+
+    total = max(0, (timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds())
+
+    # Round in the largest unit that fits, e.g. 6 days 23 hours -> 7 days. Weeks are only reached by carrying,
+    # so 10 days stays "10 days" instead of becoming "a week".
+    index = next((i for i, (_, size) in enumerate(ROUNDING_UNITS) if i > 0 and total >= size), len(ROUNDING_UNITS) - 1)
+    name, size = ROUNDING_UNITS[index]
+    count = max(1, int(total / size + 0.5))
+
+    # Carry up when the rounded count is a whole number of a bigger unit, e.g. 7 days -> a week.
+    for bigger_name, bigger_size in ROUNDING_UNITS[:index]:
+        if (count * size) % bigger_size == 0:
+            name, count = bigger_name, count * size // bigger_size
+            break
+
+    if count == 1:
+        return f"{'an' if name == 'hour' else 'a'} {name}"
+
+    return plural(count, name)
+
+
 def can_send(channel, guild: discord.Guild) -> bool:
     '''Returns whether Marnie can send messages in a channel.'''
 
@@ -199,7 +225,7 @@ class Moderation(commands.Cog):
             return
 
         await channel.send(
-            f"**{display_name(member).lower()}** was muted for {mute_duration(member.timed_out_until)}",
+            f"**{display_name(member).lower()}** got muted for {rounded_mute_duration(member.timed_out_until)}, lmao 🤣",
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
@@ -211,6 +237,6 @@ class Moderation(commands.Cog):
             return
 
         await channel.send(
-            f"**{display_name(member).lower()}** is no longer muted",
-            allowed_mentions=discord.AllowedMentions.none(),
+            f"**{display_name(member).lower()}** is no longer muted. welcome back, {member.mention}! <3",
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member]),
         )
