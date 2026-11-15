@@ -37,11 +37,29 @@ def mute_duration(timed_out_until: datetime.datetime) -> str:
     return f"{', '.join(duration_parts[:-1])}, and {duration_parts[-1]}"
 
 
-def is_about_a_week(timed_out_until: datetime.datetime) -> bool:
-    '''Returns whether a timeout rounds to a week at the nearest hour, e.g. 6 days 23 hours 58 minutes.'''
+DISCORD_MUTE_PRESETS = [
+    ("60 seconds", 60),
+    ("5 minutes", 5 * 60),
+    ("10 minutes", 10 * 60),
+    ("1 hour", 3600),
+    ("1 day", 86400),
+    ("a week", 7 * 86400),
+]
+
+
+def discord_mute_preset(timed_out_until: datetime.datetime) -> str | None:
+    '''Returns the Discord timeout preset a mute is from, e.g. "a week" for 6 days 23 hours 59 minutes.
+
+    Marnie hears about a mute a moment after it starts, so a little time is already gone. A mute counts as a
+    preset when it is within 10% of it (at most an hour). Returns None for custom lengths.'''
 
     total = (timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds()
-    return round(total / 3600) == 7 * 24
+
+    for label, length in DISCORD_MUTE_PRESETS:
+        if abs(total - length) <= min(length * 0.1, 3600):
+            return label
+
+    return None
 
 
 def can_send(channel, guild: discord.Guild) -> bool:
@@ -207,10 +225,12 @@ class Moderation(commands.Cog):
 
         name = display_name(member).lower()
 
-        if is_about_a_week(member.timed_out_until):
+        preset = discord_mute_preset(member.timed_out_until)
+
+        if preset == "a week":
             message = f"**{name}** got muted for a week, lmao 🤣"
         else:
-            message = f"**{name}** was muted for {mute_duration(member.timed_out_until)}"
+            message = f"**{name}** was muted for {preset or mute_duration(member.timed_out_until)}"
 
         await channel.send(
             message,

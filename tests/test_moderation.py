@@ -5,7 +5,7 @@ import discord
 import pytest
 
 from src.bot.cogs import moderation
-from src.bot.cogs.moderation import Moderation, is_about_a_week, mute_duration
+from src.bot.cogs.moderation import Moderation, discord_mute_preset, mute_duration
 
 
 NOW = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
@@ -26,18 +26,23 @@ def until(**kwargs):
 
 
 @pytest.mark.parametrize("left, expected", [
-    (dict(days=7), True),
-    (dict(days=6, hours=23, minutes=59, seconds=58), True),
-    (dict(days=6, hours=23, minutes=50), True),
-    (dict(days=6, hours=23, minutes=31), True),
-    (dict(days=6, hours=23, minutes=29), False),
-    (dict(days=6, hours=22), False),
-    (dict(days=7, hours=1), False),
-    (dict(days=14), False),
-    (dict(hours=23, minutes=59), False),
+    (dict(seconds=60), "60 seconds"),
+    (dict(seconds=58), "60 seconds"),
+    (dict(minutes=4, seconds=58), "5 minutes"),
+    (dict(minutes=9, seconds=58), "10 minutes"),
+    (dict(minutes=59, seconds=58), "1 hour"),
+    (dict(hours=23, minutes=59, seconds=58), "1 day"),
+    (dict(days=7), "a week"),
+    (dict(days=6, hours=23, minutes=59, seconds=58), "a week"),
+    (dict(days=6, hours=23, minutes=50), "a week"),
+    (dict(seconds=30), None),
+    (dict(minutes=7), None),
+    (dict(hours=2), None),
+    (dict(days=6, hours=22), None),
+    (dict(days=14), None),
 ])
-def test_is_about_a_week(frozen_now, left, expected):
-    assert is_about_a_week(until(**left)) is expected
+def test_discord_mute_preset(frozen_now, left, expected):
+    assert discord_mute_preset(until(**left)) == expected
 
 
 def test_muted_command_duration_is_not_rounded(frozen_now):
@@ -76,10 +81,16 @@ def test_week_mute_announcement_is_rounded(frozen_now):
     assert sent[0][0] == "**snom** got muted for a week, lmao 🤣"
 
 
-def test_other_mute_announcements_are_exact(frozen_now):
+def test_preset_mute_announcements_are_rounded(frozen_now):
     sent = announce("announce_mute_start", FakeMember(until(minutes=9, seconds=59)))
 
-    assert sent[0][0] == "**snom** was muted for 9 minutes and 59 seconds"
+    assert sent[0][0] == "**snom** was muted for 10 minutes"
+
+
+def test_custom_mute_announcements_are_exact(frozen_now):
+    sent = announce("announce_mute_start", FakeMember(until(hours=2, minutes=30)))
+
+    assert sent[0][0] == "**snom** was muted for 2 hours and 30 minutes"
 
 
 def test_mute_cease_announcement_pings_member(frozen_now):
