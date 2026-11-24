@@ -72,6 +72,7 @@ All of her commands are as follows:
 * !**dex** {query} - A more in-depth !dt, sent as an embed. For a Pokemon it shows the official artwork, dex entry, types, height, weight, abilities, base stats drawn as bars, weaknesses, resistances, immunities, egg groups, gender ratio, catch rate, and evolution line. It also works on abilities, items, and moves. Queries work exactly like !dt: names, dex numbers, aliases, and typos are all understood.
 * !**weak** {type} - Lists weaknesses, resistances, and immunities of a given type. You can query a dual type by sending two types seperated by slashes or commas to the command. For example, !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number.
 * !**weak** {pokemon} - Lists weaknesses, resistances, and immunities of a given Pokemon.
+* !**learn** {gen}, {pokemon}, {moves...} - Says whether a Pokemon can learn the given moves, and how, just like Pokemon Showdown's /learn. It reads Showdown's own learnsets, so it knows events, egg moves, Dream World moves, HM transfer limits, and moves only a pre-evolution learns. The gen is optional and defaults to Gen 9; Gens 3 to 9 are supported, along with "min source gen N". For example, !learn pikachu, surf or !learn gen4, pikachu, surf, volt tackle.
 * !**pick** {args...} - Selects a random option given a list of options.
 * !**randmon** - Returns the information of a random Pokemon.
 * !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username or nickname.

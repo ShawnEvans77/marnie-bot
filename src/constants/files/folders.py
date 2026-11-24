@@ -2,3 +2,4 @@
 
 asset = 'assets'
 csv = 'csv'
+json = 'json'

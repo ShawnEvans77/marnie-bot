@@ -2,6 +2,7 @@ from discord.ext import commands
 from .. import dex_embed
 from ...constants.getters import get_objs
 from ...constants.structs import objects
+from ...utils import learn
 import discord, asyncio, io, aiohttp
 
 
@@ -14,7 +15,7 @@ async def lookup(function, *args):
 
 
 class Pokedex(commands.Cog):
-    '''Pokemon lookups: !dt, !dex, !weak, sprites, and art.'''
+    '''Pokemon lookups: !dt, !dex, !weak, !learn, sprites, and art.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -76,6 +77,13 @@ class Pokedex(commands.Cog):
             await ctx.send(await lookup(get_objs.weaker.weak, *query.split(split_char)))
         else:
             await ctx.send("how can i do ``!weak`` on **nothing**?\n\nyou have to send a type or a pokemon to ``!weak``, silly!\n\nremember, if you wanna use the ``!weak`` command, you type ``!weak`` then a type combo or a pokemon. for instance, you could type ``!weak morpeko``, or you could type ``!weak fire/flying``.")
+
+    @commands.command()
+    async def learn(self, ctx, *, query: str = None):
+        if query is not None:
+            await ctx.send(await asyncio.to_thread(learn.learn, query))
+        else:
+            await ctx.send("how can i tell you what a pokemon learns if you **don't tell me** the pokemon?\n\nremember, if you wanna use ``!learn``, you type ``!learn`` then a pokemon and some moves, split with commas. for example: ``!learn pikachu, surf``. you can put a gen first too, like ``!learn gen4, pikachu, surf``.")
 
     @commands.command()
     async def randmon(self, ctx):
