@@ -1,9 +1,11 @@
 from discord.ext import commands
-from .. import dex_embed
+from .. import dex_embed, ds_embed
 from ...constants.getters import get_objs
 from ...constants.structs import objects
-from ...utils import learn
+from ...utils import dexsearch, learn
 import discord, asyncio, io, aiohttp
+
+NO_MENTIONS = discord.AllowedMentions.none()
 
 
 async def lookup(function, *args):
@@ -15,7 +17,7 @@ async def lookup(function, *args):
 
 
 class Pokedex(commands.Cog):
-    '''Pokemon lookups: !dt, !dex, !weak, !learn, sprites, and art.'''
+    '''Pokemon lookups: !dt, !dex, !weak, !learn, !ds, sprites, and art.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -84,6 +86,40 @@ class Pokedex(commands.Cog):
             await ctx.send(await asyncio.to_thread(learn.learn, query))
         else:
             await ctx.send("how can i tell you what a pokemon learns if you **don't tell me** the pokemon?\n\nremember, if you wanna use ``!learn``, you type ``!learn`` then a pokemon and some moves, split with commas. for example: ``!learn pikachu, surf``. you can put a gen first too, like ``!learn gen4, pikachu, surf``.")
+
+    @commands.command()
+    async def ds(self, ctx, *, query: str = None):
+        '''Searches for Pokemon like Showdown's /dexsearch. Long lists are cut short. "all" shows every
+        result: in a DM it's sent right there, and in a server it's sent to the person's DMs.'''
+
+        if query is None:
+            await ctx.send("what pokemon do you want me to **search** for, silly?\n\nremember, if you wanna use ``!ds``, you type ``!ds`` then what you're looking for, split with commas. for example: ``!ds fire, ou`` or ``!ds water, spe > 100``. add ``all`` and i'll send you every result!")
+            return
+
+        try:
+            result = await asyncio.to_thread(dexsearch.dexsearch, query)
+        except dexsearch.SearchError as error:
+            await ctx.send(str(error), allowed_mentions=NO_MENTIONS)
+            return
+
+        in_dm = ctx.guild is None
+
+        if result.show_all and not in_dm:
+            try:
+                for embed in ds_embed.build_embeds(query, result, full=True, in_dm=True):
+                    await ctx.author.send(embed=embed)
+            except discord.Forbidden:
+                await ctx.send("i tried to dm you, but i couldn't... can you open your dms for me? <3")
+                return
+            await ctx.send("ok cutie i dmed your query! <3")
+            return
+
+        if not in_dm and not ctx.channel.permissions_for(ctx.me).embed_links:
+            await ctx.send(ds_embed.build_text(query, result, in_dm), allowed_mentions=NO_MENTIONS)
+            return
+
+        for embed in ds_embed.build_embeds(query, result, full=result.show_all, in_dm=in_dm):
+            await ctx.send(embed=embed)
 
     @commands.command()
     async def randmon(self, ctx):
