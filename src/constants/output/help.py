@@ -31,7 +31,9 @@ pages = (
         "commands": (
             ("💬", "ask {question}", "ask me anything and i'll answer in a few sentences, like ``!ask why is the sky blue?``. you get 20 questions a day, one every 30 seconds."),
             ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
-            ("⚖️", "settle {user} {user}", "i read the recent chat between two people and decide who's right. tag one person to settle it between you and them, like ``!settle @someone``."),
+            ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
+            ("⚖️", "settle {user} {user}", "i read the last 100 messages, figure out the argument, and decide who's right. tagging people is optional: tag two to judge just them, or one to settle it between you and them. you get 5 a day, one every 2 minutes."),
+            ("🧐", "review", "i read the last 100 messages and review how the chat's going, with a score out of 10. you get 3 a day, one every 10 minutes."),
             ("❓", "wtp", "who's that pokemon! i show a silhouette, and the first person to type its name within 30 seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian."),
             ("🎯", "pick {options...}", "i pick one option at random. split them with commas, like ``!pick socks, shoes``."),
             ("☁️", "wc {user}", "a word cloud from up to 10000 recent messages in this channel. add a username or nickname to see just that person's words."),

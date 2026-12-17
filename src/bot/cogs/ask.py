@@ -48,12 +48,15 @@ def error_message(error: Exception) -> str:
 
 
 class Ask(commands.Cog):
-    '''!ask, !explain, and !settle: questions answered by Claude, in Marnie's voice.'''
+    '''!ask, !explain, !comment, !settle, and !review: answered by Claude, in Marnie's voice.'''
 
     def __init__(self, bot: commands.Bot, client=None):
         self.bot = bot
         self.client = client
-        self.limits = ask_utils.UsageLimits(claude.cooldown_seconds, claude.daily_limit_per_user, claude.daily_limit_total)
+        self.limits = {
+            group: ask_utils.UsageLimits(limit["cooldown_seconds"], limit["per_user"], limit["total"])
+            for group, limit in claude.limits.items()
+        }
 
     def get_client(self):
         '''Makes the API client on first use, so the bot still starts without a key.'''
@@ -61,6 +64,9 @@ class Ask(commands.Cog):
         if self.client is None and anthropic is not None and os.getenv("ANTHROPIC_API_KEY"):
             self.client = anthropic.AsyncAnthropic()
         return self.client
+
+    def limits_for(self, mode: str) -> ask_utils.UsageLimits:
+        return self.limits[claude.groups[mode]]
 
     @commands.command()
     async def ask(self, ctx, *, question: str = None):
@@ -71,47 +77,128 @@ class Ask(commands.Cog):
         await self.answer_question(ctx, question, "explain")
 
     @commands.command()
+    async def comment(self, ctx, *, question: str = None):
+        original = await self.replied_to(ctx)
+        if original is None:
+            await ctx.send(f"reply to a message with ``{command.prefix}comment`` and i'll tell you what i think of it <3")
+            return
+
+        content = (original.content or "").strip()
+        if not content:
+            await ctx.send("that message has no words for me to read...")
+            return
+
+        if question and len(question) > claude.max_question_length:
+            await ctx.send(f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
+            return
+
+        if not await self.ready(ctx, "comment"):
+            return
+
+        if len(content) > claude.comment_max_characters:
+            content = content[:claude.comment_max_characters] + "..."
+
+        prompt = f"{persona.comment_instructions}\n\n<message>\n{ask_utils.name_of(original.author)}: {content}\n</message>"
+        if question and question.strip():
+            prompt += f"\n\n{ask_utils.name_of(ctx.author)} also said: {question.strip()}"
+
+        await self.reply(ctx, prompt, "comment")
+
+    async def replied_to(self, ctx):
+        '''The message the command replies to, or None if it isn't a reply or the message is gone.'''
+
+        reference = ctx.message.reference
+        if reference is None:
+            return None
+
+        resolved = reference.resolved
+        if resolved is not None and not isinstance(resolved, discord.DeletedReferencedMessage):
+            return resolved
+
+        if reference.message_id is None:
+            return None
+
+        try:
+            return await ctx.channel.fetch_message(reference.message_id)
+        except discord.HTTPException:
+            return None
+
+    @commands.command()
     async def settle(self, ctx, *, query: str = None):
         if ctx.guild is None:
             await ctx.send("i can only settle arguments inside a server, silly!")
             return
 
         people = self.people_to_settle(ctx, query)
-        if people is None:
-            await ctx.send(
-                f"who's arguing? tag them, like ``{command.prefix}settle @someone @someoneelse``, "
-                f"or just ``{command.prefix}settle @someone`` if it's you vs them."
-            )
+        if not await self.ready(ctx, "settle"):
             return
 
-        first, second = people
-        if not await self.ready(ctx):
+        history = await self.recent_messages(ctx, "settle")
+        if history is None:
             return
 
-        try:
-            history = [message async for message in ctx.channel.history(limit=claude.settle_history_limit, before=ctx.message)]
-        except discord.Forbidden:
-            self.limits.refund(ctx.author.id)
-            await ctx.send("sorry, i'm not allowed to read this channel's message history...")
-            return
-
-        transcript = ask_utils.settle_transcript(
-            reversed(history), first, second, command.prefix,
-            claude.settle_max_characters, claude.settle_max_message_characters,
+        transcript = ask_utils.chat_transcript(
+            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
+            people=people, min_people=2,
         )
         if transcript is None:
-            self.limits.refund(ctx.author.id)
-            await ctx.send(
-                f"i don't see **{ask_utils.name_of(first)}** and **{ask_utils.name_of(second)}** both talking here recently... nothing to settle",
-                allowed_mentions=NO_MENTIONS,
-            )
+            self.limits_for("settle").refund(ctx.author.id)
+            if people:
+                names = " and ".join(f"**{ask_utils.name_of(member)}**" for member in people)
+                await ctx.send(f"i don't see {names} both talking here recently... nothing to settle", allowed_mentions=NO_MENTIONS)
+            else:
+                await ctx.send("i don't see anyone going back and forth here recently... nothing to settle")
             return
 
-        prompt = f"{persona.settle_instructions}\n\n<chat>\n{transcript}\n</chat>"
+        prompt = persona.settle_instructions
+        if people:
+            names = " and ".join(ask_utils.name_of(member) for member in people)
+            prompt += "\n\n" + persona.settle_focus.format(names=names)
+        prompt += f"\n\n<chat>\n{transcript}\n</chat>"
+
         await self.reply(ctx, prompt, "settle")
 
+    @commands.command()
+    async def review(self, ctx):
+        if ctx.guild is None:
+            await ctx.send("i can only review chats inside a server, silly!")
+            return
+
+        if not await self.ready(ctx, "review"):
+            return
+
+        history = await self.recent_messages(ctx, "review")
+        if history is None:
+            return
+
+        transcript = ask_utils.chat_transcript(
+            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
+        )
+        if transcript is None:
+            self.limits_for("review").refund(ctx.author.id)
+            await ctx.send("there's nothing here for me to review yet...")
+            return
+
+        prompt = f"{persona.review_instructions}\n\n<chat>\n{transcript}\n</chat>"
+        await self.reply(ctx, prompt, "review")
+
+    async def recent_messages(self, ctx, mode: str):
+        '''The channel's recent messages before the command, oldest first. None (and a refund) if Marnie can't read them.'''
+
+        try:
+            history = [message async for message in ctx.channel.history(limit=claude.history_limit, before=ctx.message)]
+        except discord.Forbidden:
+            self.limits_for(mode).refund(ctx.author.id)
+            await ctx.send("sorry, i'm not allowed to read this channel's message history...")
+            return None
+
+        history.reverse()
+        return history
+
     def people_to_settle(self, ctx, query: str | None):
-        '''Finds the two people in an argument: two tagged people, or the asker and one tagged person.'''
+        '''The two people in an argument: two tagged people, or the asker and one tagged person.
+
+        Returns None when the command doesn't name two people, so the whole chat is read.'''
 
         people = [member for member in ctx.message.mentions if member.id != ctx.me.id]
 
@@ -127,7 +214,7 @@ class Ask(commands.Cog):
         if len(people) < 2 or people[0].id == people[1].id:
             return None
 
-        return people[0], people[1]
+        return people[:2]
 
     async def answer_question(self, ctx, question: str | None, mode: str):
         if not question or not question.strip():
@@ -138,31 +225,33 @@ class Ask(commands.Cog):
             await ctx.send(f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
             return
 
-        if not await self.ready(ctx):
+        if not await self.ready(ctx, mode):
             return
 
         await self.reply(ctx, question.strip(), mode)
 
-    async def ready(self, ctx) -> bool:
-        '''Checks the key and the limits, and counts the question. Tells the person when they have to wait.'''
+    async def ready(self, ctx, mode: str) -> bool:
+        '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
 
         if self.get_client() is None:
             await ctx.send("i'm not set up to answer questions yet... the owner needs to add an api key 🖤")
             return False
 
-        reason = self.limits.check(ctx.author.id)
+        group = claude.groups[mode]
+        limits = self.limits[group]
+        reason = limits.check(ctx.author.id)
 
         if reason == "total":
-            await ctx.send("i've answered all the questions i can for today... try again tomorrow <3")
+            await ctx.send(f"i've used up all of today's {group}... try again tomorrow <3")
             return False
         if reason == "user":
-            await ctx.send(f"you've used all {claude.daily_limit_per_user} of your questions for today lmao. try again tomorrow 💕")
+            await ctx.send(f"you've used all {claude.limits[group]['per_user']} of your {group} for today lmao. try again tomorrow 💕")
             return False
         if reason == "cooldown":
-            await ctx.send(f"slow down... ask again in {self.limits.seconds_left(ctx.author.id)} seconds <3")
+            await ctx.send(f"slow down... try again in {ask_utils.wait_text(limits.seconds_left(ctx.author.id))} <3")
             return False
 
-        self.limits.use(ctx.author.id)
+        limits.use(ctx.author.id)
         return True
 
     async def reply(self, ctx, prompt: str, mode: str):
@@ -180,7 +269,7 @@ class Ask(commands.Cog):
                     fallbacks="default",
                 )
             except Exception as error:
-                self.limits.refund(ctx.author.id)
+                self.limits_for(mode).refund(ctx.author.id)
                 log.exception("%s failed", mode)
                 await ctx.send(error_message(error))
                 return

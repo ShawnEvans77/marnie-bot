@@ -2,11 +2,12 @@ import asyncio
 import datetime
 from types import SimpleNamespace
 
+import discord
 import pytest
 
 from src.bot.cogs.ask import Ask, answer_text
 from src.constants.api import claude
-from src.utils.ask import UsageLimits, lowercase_outside_code, settle_transcript, split_message
+from src.utils.ask import UsageLimits, chat_transcript, lowercase_outside_code, split_message, wait_text
 
 
 class Clock:
@@ -80,8 +81,8 @@ def test_short_message_is_not_split():
     assert split_message("hi <3") == ["hi <3"]
 
 
-def person(user_id, name):
-    return SimpleNamespace(id=user_id, display_name=name, name=name.lower())
+def person(user_id, name, bot=False):
+    return SimpleNamespace(id=user_id, display_name=name, name=name.lower(), bot=bot)
 
 
 def message(author, content):
@@ -91,7 +92,10 @@ def message(author, content):
 ASH, GARY, OTHER = person(1, "Ash"), person(2, "Gary"), person(3, "Brock")
 
 
-def test_settle_transcript_keeps_only_the_two_people():
+BOT = person(50, "Rotom", bot=True)
+
+
+def test_transcript_with_people_keeps_only_them():
     messages = [
         message(ASH, "pikachu is the best"),
         message(OTHER, "who cares"),
@@ -99,19 +103,52 @@ def test_settle_transcript_keeps_only_the_two_people():
         message(ASH, "!dt pikachu"),
     ]
 
-    transcript = settle_transcript(messages, ASH, GARY, "!", 8000, 400)
+    transcript = chat_transcript(messages, "!", 8000, 400, people=[ASH, GARY])
     assert transcript == "ash: pikachu is the best\ngary: No, Eevee is"
 
 
-def test_settle_transcript_needs_both_people():
-    messages = [message(ASH, "hello?")]
-    assert settle_transcript(messages, ASH, GARY, "!", 8000, 400) is None
+def test_transcript_with_people_needs_all_of_them():
+    messages = [message(ASH, "hello?"), message(OTHER, "hi")]
+    assert chat_transcript(messages, "!", 8000, 400, people=[ASH, GARY]) is None
 
 
-def test_settle_transcript_keeps_newest_when_too_long():
+def test_transcript_without_people_keeps_everyone_but_bots_and_commands():
+    messages = [
+        message(ASH, "pikachu is the best"),
+        message(BOT, "beep"),
+        message(OTHER, "who cares"),
+        message(GARY, "!wc"),
+        message(GARY, ""),
+    ]
+
+    transcript = chat_transcript(messages, "!", 8000, 400)
+    assert transcript == "ash: pikachu is the best\nbrock: who cares"
+
+
+def test_transcript_min_people():
+    messages = [message(ASH, "talking"), message(ASH, "to myself")]
+
+    assert chat_transcript(messages, "!", 8000, 400, min_people=2) is None
+    assert chat_transcript(messages, "!", 8000, 400) == "ash: talking\nash: to myself"
+    assert chat_transcript([], "!", 8000, 400) is None
+
+
+def test_transcript_keeps_newest_when_too_long():
     messages = [message(ASH, "old " * 50), message(GARY, "middle"), message(ASH, "newest")]
-    transcript = settle_transcript(messages, ASH, GARY, "!", 40, 400)
+    transcript = chat_transcript(messages, "!", 40, 400, people=[ASH, GARY])
     assert transcript == "gary: middle\nash: newest"
+
+
+def test_transcript_cuts_long_messages():
+    transcript = chat_transcript([message(ASH, "a" * 10)], "!", 8000, 4)
+    assert transcript == "ash: aaaa..."
+
+
+def test_wait_text():
+    assert wait_text(45) == "45 seconds"
+    assert wait_text(60) == "1 minute"
+    assert wait_text(570) == "9 minutes and 30 seconds"
+    assert wait_text(0) == "1 second"
 
 
 def response(text, stop_reason="end_turn"):
@@ -147,8 +184,14 @@ class FakeTyping:
 
 
 class FakeChannel:
-    def __init__(self, history=()):
+    def __init__(self, history=(), stored=()):
         self.recent = list(history)
+        self.stored = {item.id: item for item in stored}
+
+    async def fetch_message(self, message_id):
+        if message_id not in self.stored:
+            raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")
+        return self.stored[message_id]
 
     async def history(self, limit=None, before=None):
         for item in reversed(self.recent[-limit:]):
@@ -156,12 +199,12 @@ class FakeChannel:
 
 
 class FakeCtx:
-    def __init__(self, author=ASH, mentions=(), history=()):
+    def __init__(self, author=ASH, mentions=(), history=(), reference=None, stored=()):
         self.author = author
         self.me = person(99, "Marnie")
         self.guild = SimpleNamespace(members=[ASH, GARY, OTHER])
-        self.channel = FakeChannel(history)
-        self.message = SimpleNamespace(mentions=list(mentions))
+        self.channel = FakeChannel(history, stored)
+        self.message = SimpleNamespace(mentions=list(mentions), reference=reference)
         self.sent = []
 
     async def send(self, content=None, **kwargs):
@@ -213,7 +256,7 @@ def test_failed_call_is_refunded():
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
 
     assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
-    assert cog.limits.check(ASH.id) is None
+    assert cog.limits["questions"].check(ASH.id) is None
 
 
 def test_ask_without_key_says_so(monkeypatch):
@@ -238,14 +281,176 @@ def test_settle_between_asker_and_one_tagged_person():
     assert "ash: fire beats grass\ngary: water beats fire though" in prompt
 
 
-def test_settle_with_nobody_tagged_explains_usage():
+def test_settle_with_nobody_tagged_reads_everyone():
+    cog, messages = make_cog(response("Brock Is Right"))
+    history = [message(ASH, "fire beats grass"), message(OTHER, "rock beats fire"), message(BOT, "beep")]
+    ctx = FakeCtx(history=history)
+
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+
+    assert ctx.sent == ["brock is right"]
+    call = messages.calls[0]
+    prompt = call["messages"][0]["content"]
+    assert "ash: fire beats grass\nbrock: rock beats fire" in prompt
+    assert "beep" not in prompt
+    assert "focus on" not in prompt
+    assert "about 10 sentences" in call["system"]
+    assert call["max_tokens"] == claude.max_tokens["settle"]
+
+
+def test_settle_with_tags_focuses_on_them():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    history = [message(ASH, "fire beats grass"), message(OTHER, "who cares"), message(GARY, "water beats fire")]
+    ctx = FakeCtx(mentions=[ASH, GARY], history=history)
+
+    asyncio.run(cog.settle.callback(cog, ctx, query="@ash @gary"))
+
+    prompt = messages.calls[0]["messages"][0]["content"]
+    assert "focus on the argument between ash and gary" in prompt
+    assert "who cares" not in prompt
+
+
+def test_settle_with_one_person_talking_is_refunded():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(ASH, "hello?"), message(ASH, "anyone?")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
 
     assert not messages.calls
-    assert "who's arguing" in ctx.sent[0]
+    assert "nothing to settle" in ctx.sent[0]
+    assert cog.limits["settles"].check(ASH.id) is None
+
+
+def test_settle_has_its_own_limits():
+    cog, messages = make_cog(response("ok"))
+    history = [message(ASH, "a"), message(GARY, "b")]
+    ctx = FakeCtx(history=history)
+
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+    asyncio.run(cog.ask.callback(cog, ctx, question="still allowed?"))
+
+    assert len(messages.calls) == 2
+    assert ctx.sent[1] == "slow down... try again in 2 minutes <3"
+
+
+def test_settle_daily_limit_message():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    cog.limits["settles"].user_counts[ASH.id] = claude.limits["settles"]["per_user"]
+    cog.limits["settles"].day = cog.limits["settles"].today()
+
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+
+    assert not messages.calls
+    assert ctx.sent == [f"you've used all {claude.limits['settles']['per_user']} of your settles for today lmao. try again tomorrow 💕"]
+
+
+def test_review_reads_the_chat():
+    cog, messages = make_cog(response("Solid Chat, 7/10"))
+    ctx = FakeCtx(history=[message(ASH, "good morning"), message(GARY, "!dt eevee"), message(OTHER, "morning!")])
+
+    asyncio.run(cog.review.callback(cog, ctx))
+
+    assert ctx.sent == ["solid chat, 7/10"]
+    call = messages.calls[0]
+    prompt = call["messages"][0]["content"]
+    assert "quality" in prompt
+    assert "ash: good morning\nbrock: morning!" in prompt
+    assert "about 10 sentences" in call["system"]
+
+
+def test_review_with_empty_chat_is_refunded():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(BOT, "beep")])
+
+    asyncio.run(cog.review.callback(cog, ctx))
+
+    assert not messages.calls
+    assert "nothing here" in ctx.sent[0]
+    assert cog.limits["reviews"].check(ASH.id) is None
+
+
+def test_review_cooldown_is_ten_minutes():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(GARY, "hi")])
+
+    asyncio.run(cog.review.callback(cog, ctx))
+    asyncio.run(cog.review.callback(cog, ctx))
+
+    assert len(messages.calls) == 1
+    assert ctx.sent[-1] == "slow down... try again in 10 minutes <3"
+
+
+def reply_to(original):
+    return SimpleNamespace(resolved=original, message_id=original.id)
+
+
+def test_comment_on_a_replied_message():
+    cog, messages = make_cog(response("Hot Take But Fair"))
+    original = SimpleNamespace(id=7, author=GARY, content="eevee is the best starter")
+    ctx = FakeCtx(reference=reply_to(original))
+
+    asyncio.run(cog.comment.callback(cog, ctx, question=None))
+
+    assert ctx.sent == ["hot take but fair"]
+    call = messages.calls[0]
+    prompt = call["messages"][0]["content"]
+    assert "gary: eevee is the best starter" in prompt
+    assert "also said" not in prompt
+    assert "3 to 5 sentences" in call["system"]
+
+
+def test_comment_passes_the_question_along():
+    cog, messages = make_cog(response("ok"))
+    original = SimpleNamespace(id=7, author=GARY, content="eevee is the best starter")
+    ctx = FakeCtx(reference=reply_to(original))
+
+    asyncio.run(cog.comment.callback(cog, ctx, question="is he right?"))
+
+    assert "ash also said: is he right?" in messages.calls[0]["messages"][0]["content"]
+
+
+def test_comment_fetches_an_uncached_message():
+    cog, messages = make_cog(response("ok"))
+    original = SimpleNamespace(id=7, author=GARY, content="fetched")
+    ctx = FakeCtx(reference=SimpleNamespace(resolved=None, message_id=7), stored=[original])
+
+    asyncio.run(cog.comment.callback(cog, ctx, question=None))
+
+    assert "gary: fetched" in messages.calls[0]["messages"][0]["content"]
+
+
+def test_comment_without_a_reply_explains_usage():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.comment.callback(cog, ctx, question=None))
+
+    assert not messages.calls
+    assert "reply to a message" in ctx.sent[0]
+    assert cog.limits["questions"].check(ASH.id) is None
+
+
+def test_comment_on_a_deleted_message_explains_usage():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(reference=SimpleNamespace(resolved=None, message_id=404))
+
+    asyncio.run(cog.comment.callback(cog, ctx, question=None))
+
+    assert not messages.calls
+    assert "reply to a message" in ctx.sent[0]
+
+
+def test_comment_on_a_message_without_words():
+    cog, messages = make_cog(response("ok"))
+    original = SimpleNamespace(id=7, author=GARY, content="")
+    ctx = FakeCtx(reference=reply_to(original))
+
+    asyncio.run(cog.comment.callback(cog, ctx, question=None))
+
+    assert not messages.calls
+    assert "no words" in ctx.sent[0]
 
 
 def test_settle_without_both_talking_is_refunded():
@@ -256,4 +461,4 @@ def test_settle_without_both_talking_is_refunded():
 
     assert not messages.calls
     assert "nothing to settle" in ctx.sent[0]
-    assert cog.limits.check(ASH.id) is None
+    assert cog.limits["settles"].check(ASH.id) is None

@@ -40,7 +40,7 @@ pytest
 
 .env is obviously .gitignore'd by default. Do not commit your API tokens to GitHub! If you want to use her locally, you would need to create .env and put your API Token in there. 
 
-### AI answers (!ask, !explain, !settle)
+### AI answers (!ask, !explain, !comment, !settle, !review)
 
 These commands use the Claude API. To turn them on, add your Anthropic API key to .env next to your Discord token:
 
@@ -48,7 +48,7 @@ These commands use the Claude API. To turn them on, add your Anthropic API key t
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Without a key, Marnie still runs; these three commands just say she isn't set up yet. You can get a key at platform.claude.com. Buy prepaid credits and leave auto-reload off, so the most she can ever spend is what you loaded. The model, answer lengths, and spending limits are in src/constants/api/claude.py, and her personality is in src/constants/output/persona.py.
+Without a key, Marnie still runs; these commands just say she isn't set up yet. You can get a key at platform.claude.com. Buy prepaid credits and leave auto-reload off, so the most she can ever spend is what you loaded. The model, answer lengths, and spending limits are in src/constants/api/claude.py, and her personality is in src/constants/output/persona.py.
 
 You can change her language by editing language.py. View all supported languages [here](https://pokeapi.co/api/v2/language). Marnie's default language is the Queen's English.
 ## Usage
@@ -100,7 +100,9 @@ All of her commands are as follows:
 * !**wtp** - Starts a round of Who's That Pokemon! Shows a silhouette, and the first person to type the Pokemon's name within 30 seconds wins. Forms don't matter, so "landorus" is right for Landorus-Therian, and small typos are forgiven.
 * !**ask** {question} - Answers a question in Marnie's voice, in 3 to 5 sentences. Each person gets 20 questions a day, one every 30 seconds, and the whole bot answers at most 100 a day.
 * !**explain** {question} - Like !ask, but answers in more detail, about 10 sentences. It shares !ask's limits.
-* !**settle** {user} {user} - Reads up to 100 recent messages in the channel, keeps the ones from the two people, and decides who is more right. Tag one person to settle it between you and them. It shares !ask's limits. Note that it sends those messages to the Claude API to be judged.
+* !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 3 to 5 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message to the Claude API.
+* !**settle** {user} {user} - Reads up to 100 recent messages in the channel, works out the argument, and decides who is more right in about 10 sentences. Tagging people is optional: tag two to judge only their messages, or one to settle it between you and them. Each person gets 5 a day, one every 2 minutes, and the whole bot settles at most 20 a day. Note that it sends those messages to the Claude API to be judged.
+* !**review** - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 10 sentences, with a score out of 10. Each person gets 3 a day, one every 10 minutes, and the whole bot reviews at most 10 a day. Note that it sends those messages to the Claude API.
 * !**top** - Lists the top 3 chatters in this channel, counted from up to 10000 recent messages. Bots, commands, and people who left the server are not counted.
 
 # REPL

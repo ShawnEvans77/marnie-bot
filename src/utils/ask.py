@@ -1,4 +1,4 @@
-'''Helpers for !ask, !explain, and !settle that don't need Discord or the API.'''
+'''Helpers for Marnie's AI commands that don't need Discord or the API.'''
 
 import datetime, re, time
 
@@ -104,17 +104,23 @@ def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
     return pieces
 
 
-def settle_transcript(messages, first, second, prefix: str, max_characters: int, max_message_characters: int) -> str | None:
-    '''Builds the chat log !settle sends: only the two people's messages, oldest first, newest kept when it's too long.
+def chat_transcript(messages, prefix: str, max_characters: int, max_message_characters: int, people=None, min_people: int = 1) -> str | None:
+    '''Builds the chat log !settle and !review send, oldest first, newest kept when it's too long.
 
-    messages are discord.py messages, oldest first. first and second are the two members.
-    Commands are skipped. Returns None unless both people said something.'''
+    messages are discord.py messages, oldest first. Bots, commands, and empty messages are skipped.
+    With people (a list of members), only their messages are kept, and each of them must have said something.
+    Without people, everyone's messages are kept, and at least min_people people must have talked.
+    Returns None when there's nothing to send.'''
 
-    names = {first.id: name_of(first), second.id: name_of(second)}
+    allowed = None if people is None else {member.id for member in people}
     lines = []
+    authors = set()
 
     for message in messages:
-        if message.author.id not in names:
+        author = message.author
+        if getattr(author, "bot", False):
+            continue
+        if allowed is not None and author.id not in allowed:
             continue
 
         content = (message.content or "").strip()
@@ -124,20 +130,33 @@ def settle_transcript(messages, first, second, prefix: str, max_characters: int,
         if len(content) > max_message_characters:
             content = content[:max_message_characters] + "..."
 
-        lines.append((message.author.id, f"{names[message.author.id]}: {content}"))
+        lines.append(f"{name_of(author)}: {content}")
+        authors.add(author.id)
 
-    if {author for author, _ in lines} != set(names):
+    if len(authors) < min_people or (allowed is not None and authors != allowed):
         return None
 
     kept = []
     used = 0
-    for _, line in reversed(lines):
+    for line in reversed(lines):
         if used + len(line) + 1 > max_characters:
             break
         kept.append(line)
         used += len(line) + 1
 
-    return "\n".join(reversed(kept))
+    return "\n".join(reversed(kept)) or None
+
+
+def wait_text(seconds: int) -> str:
+    '''How long to wait, in words: "45 seconds", "1 minute", "9 minutes and 30 seconds".'''
+
+    minutes, seconds = divmod(max(1, seconds), 60)
+    parts = []
+    if minutes:
+        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
+    if seconds:
+        parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
+    return " and ".join(parts)
 
 
 def name_of(member) -> str:
