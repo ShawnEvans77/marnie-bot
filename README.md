@@ -50,6 +50,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 Without a key, Marnie still runs; these commands just say she isn't set up yet. You can get a key at platform.claude.com. Buy prepaid credits and leave auto-reload off, so the most she can ever spend is what you loaded. The model, answer lengths, and spending limits are in src/constants/api/claude.py, and her personality is in src/constants/output/persona.py.
 
+In a server, all five commands can look up members when an answer depends on who someone is. A lookup sends their usernames, nicknames, ids, join dates, and account creation dates to the Claude API. Every question also sends the name, username, and id of the person asking.
+
 You can change her language by editing language.py. View all supported languages [here](https://pokeapi.co/api/v2/language). Marnie's default language is the Queen's English.
 ## Usage
 Commands are typed in this form:
@@ -101,8 +103,8 @@ All of her commands are as follows:
 * !**ask** {question} - Answers a question in Marnie's voice, in at most 5 short sentences, even for broad questions. Use !explain for more detail. Each person gets 20 questions a day, one every 30 seconds, and the whole bot answers at most 100 a day.
 * !**explain** {question} - Like !ask, but answers in more detail, about 10 sentences. This is the one to use for "tell me everything about X" questions. It shares !ask's limits.
 * !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 3 to 5 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message to the Claude API.
-* !**settle** {user} {user} - Reads up to 100 recent messages in the channel, works out the argument, and decides who is more right in about 10 sentences. Tagging people is optional: tag two to judge only their messages, or one to settle it between you and them. Each person gets 5 a day, one every 2 minutes, and the whole bot settles at most 20 a day. Note that it sends those messages to the Claude API to be judged.
-* !**review** - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 10 sentences, with a score out of 10. Each person gets 3 a day, one every 10 minutes, and the whole bot reviews at most 10 a day. Note that it sends those messages to the Claude API.
+* !**settle** {argument} - Reads up to 100 recent messages in the channel and decides who is more right in about 10 sentences. You can describe the argument, like "!settle ash says gary cheated, is he right?" or "!settle am i right or was ash right?", and she works out who you mean. You can also just name or tag two people, or one to settle it between you and them. With nothing after it, she finds the argument herself. Each person gets 5 a day, one every 2 minutes, and the whole bot settles at most 20 a day. Note that it sends those messages, and the names of the server's members if you type any words after the command, to the Claude API to be judged.
+* !**review** {focus} - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 10 sentences, with a score out of 10. You can add a person or a question to focus on, like "!review who was the funniest?". Each person gets 3 a day, one every 10 minutes, and the whole bot reviews at most 10 a day. Note that it sends those messages, and the names of the server's members if you add a focus, to the Claude API.
 * !**top** - Lists the top 3 chatters in this channel, counted from up to 10000 recent messages. Bots, commands, and people who left the server are not counted.
 
 # REPL
