@@ -127,6 +127,8 @@ def chat_transcript(messages, prefix: str, max_characters: int, max_message_char
         if not content or content.startswith(prefix):
             continue
 
+        content = pings_to_names(content, getattr(message, "mentions", ()))
+
         if len(content) > max_message_characters:
             content = content[:max_message_characters] + "..."
 
@@ -157,6 +159,102 @@ def wait_text(seconds: int) -> str:
     if seconds:
         parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
     return " and ".join(parts)
+
+
+# A person pinged in a message's raw text, like <@123> (or the older <@!123>).
+PING = re.compile(r"<@!?(\d+)>")
+
+# Words that only join two pings, like "@ash vs @gary".
+JOINERS = {"and", "v", "vs", "versus", "or", "with"}
+
+
+def pinged_people(text: str | None, mentions, skip_id: int) -> list:
+    '''The people pinged in a command's text, in the order they were typed, each once.
+
+    Goes by the text because Discord's own list is unordered, and also holds the author
+    of the message a command replies to. skip_id is Marnie's own id.'''
+
+    by_id = {member.id: member for member in mentions}
+    ids = dict.fromkeys(int(user_id) for user_id in PING.findall(text or ""))
+    return [by_id[user_id] for user_id in ids if user_id in by_id and user_id != skip_id]
+
+
+def has_words(text: str | None) -> bool:
+    '''True when a command's text says something besides pings and the words joining them.'''
+
+    words = re.findall(r"\w+", PING.sub(" ", text or "").lower())
+    return any(word not in JOINERS for word in words)
+
+
+def pings_to_names(text: str, mentions) -> str:
+    '''Swaps each ping for the person's name, so Claude doesn't see a bare id.'''
+
+    by_id = {member.id: member for member in mentions}
+
+    def name(match) -> str:
+        member = by_id.get(int(match.group(1)))
+        return f"@{name_of(member)}" if member else "@someone"
+
+    return PING.sub(name, text)
+
+
+def member_details(member) -> str:
+    '''Everything the member lookup tells Claude about one person, on one line.'''
+
+    details = [f"shown as: {member.display_name}", f"username: {member.name}"]
+    if getattr(member, "global_name", None):
+        details.append(f"account display name: {member.global_name}")
+    if getattr(member, "nick", None):
+        details.append(f"server nickname: {member.nick}")
+    details.append(f"id: {member.id}")
+    if getattr(member, "joined_at", None):
+        details.append(f"joined server: {member.joined_at:%Y-%m-%d}")
+    if getattr(member, "created_at", None):
+        details.append(f"account made: {member.created_at:%Y-%m-%d}")
+    if getattr(member, "bot", False):
+        details.append("is a bot")
+    return ", ".join(details)
+
+
+def look_up_members(members, name: str, max_members: int) -> str:
+    '''Answers Claude's member lookup: the people whose names or id match, else everyone.
+
+    Everyone is sent when nothing matches, because a typo or an odd nickname is easier
+    for Claude to spot in the whole list.'''
+
+    members = list(members)
+    wanted = name.strip().lstrip("@").casefold()
+
+    def matches(member) -> bool:
+        fields = (member.name, member.display_name, getattr(member, "global_name", None))
+        return wanted == str(member.id) or any(wanted in field.casefold() for field in fields if field)
+
+    found = [member for member in members if matches(member)] if wanted else []
+    heading = "matching members:"
+    if not found:
+        found = members
+        heading = f"nobody's name contains \"{name}\". the server's members:" if wanted else "the server's members:"
+
+    return "\n".join([heading, *(member_details(member) for member in found[:max_members])])
+
+
+def member_list(members, max_members: int) -> str:
+    '''The server's people, one per line, with any other names they go by. Bots are left out.'''
+
+    lines = []
+    for member in members:
+        if getattr(member, "bot", False):
+            continue
+
+        shown = name_of(member)
+        others = []
+        for other in (getattr(member, "global_name", None), member.name):
+            if other and other.lower() != shown and other.lower() not in others:
+                others.append(other.lower())
+
+        lines.append(f"{shown} (also called {', '.join(others)})" if others else shown)
+
+    return "\n".join(lines[:max_members])
 
 
 def name_of(member) -> str:

@@ -29,11 +29,6 @@ pages = (
         "emoji": "🎀",
         "blurb": "games, chat stats, and server stuff!",
         "commands": (
-            ("💬", "ask {question}", "ask me anything and i'll answer in a few short sentences, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day, one every 30 seconds."),
-            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
-            ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
-            ("⚖️", "settle {user} {user}", "i read the last 100 messages, figure out the argument, and decide who's right. tagging people is optional: tag two to judge just them, or one to settle it between you and them. you get 5 a day, one every 2 minutes."),
-            ("🧐", "review", "i read the last 100 messages and review how the chat's going, with a score out of 10. you get 3 a day, one every 10 minutes."),
             ("❓", "wtp", "who's that pokemon! i show a silhouette, and the first person to type its name within 30 seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian."),
             ("🎯", "pick {options...}", "i pick one option at random. split them with commas, like ``!pick socks, shoes``."),
             ("☁️", "wc {user}", "a word cloud from up to 10000 recent messages in this channel. add a username or nickname to see just that person's words."),
@@ -43,6 +38,18 @@ pages = (
             ("🚨", "topmute", "the top 3 most muted people since i last woke up."),
             ("⏰", "uptime", "how long i've been online, and when i was last turned on."),
             ("🪪", "id {user}", "a discord id. with no name it's yours, with a username or nickname it's theirs."),
+        ),
+    },
+    {
+        "title": "ask marnie",
+        "emoji": "💭",
+        "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
+        "commands": (
+            ("💬", "ask {question}", "ask me anything and i'll answer in a few short sentences, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day, one every 30 seconds."),
+            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
+            ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
+            ("⚖️", "settle {argument}", "i read the last 100 messages and decide who's right. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 5 a day, one every 2 minutes."),
+            ("🧐", "review {focus}", "i read the last 100 messages and review how the chat's going, with a score out of 10. you can add a person or a question after it, like ``!review who was the funniest?``. you get 3 a day, one every 10 minutes."),
         ),
     },
 )
