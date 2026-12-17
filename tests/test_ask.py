@@ -166,6 +166,16 @@ def test_answer_text_skips_thinking_and_refusals():
     assert answer_text(response("", stop_reason="refusal")) is None
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("john must mean ash.\n<reply>\nAsh wins\n</reply>", "Ash wins"),
+    ("thinking <reply>cut off", "cut off"),
+    ("<reply>done</reply> that should do it", "done"),
+    ("<reply></reply>", None),
+])
+def test_answer_text_only_sends_the_reply(text, expected):
+    assert answer_text(response(text)) == expected
+
+
 class FakeMessages:
     def __init__(self, reply):
         self.reply = reply

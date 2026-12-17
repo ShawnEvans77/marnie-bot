@@ -47,13 +47,18 @@ def content_to_send_back(content) -> list:
 
 
 def answer_text(response) -> str | None:
-    '''Pulls the answer out of an API response. Returns None when the model declined.'''
+    '''Pulls the answer out of an API response. Returns None when the model declined.
+
+    Only what's inside the <reply> tags is sent, so Claude's working-out never shows up in
+    chat. An answer without tags is sent whole, and one cut off early may lack the end tag.'''
 
     if response.stop_reason == "refusal":
         return None
 
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
-    return text or None
+    text = "".join(block.text for block in response.content if block.type == "text")
+    if "<reply>" in text:
+        text = text.rpartition("<reply>")[2]
+    return text.partition("</reply>")[0].strip() or None
 
 
 def error_message(error: Exception) -> str:
@@ -342,7 +347,7 @@ class Ask(commands.Cog):
         asker = persona.asker.format(
             name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id,
         )
-        system = [persona.personality, persona.lengths[mode], asker]
+        system = [persona.personality, persona.lengths[mode], persona.reply_format, asker]
         options = {}
         if ctx.guild is not None:
             system.append(persona.lookup)
