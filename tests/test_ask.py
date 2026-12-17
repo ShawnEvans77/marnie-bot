@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from src.bot.cogs.ask import Ask, answer_text
+from src.bot.cogs.ask import REPLY_PING, Ask, answer_text
 from src.constants.api import claude
 from src.utils.ask import UsageLimits, chat_transcript, lowercase_outside_code, split_message, wait_text
 
@@ -204,11 +204,17 @@ class FakeCtx:
         self.me = person(99, "Marnie")
         self.guild = SimpleNamespace(members=[ASH, GARY, OTHER])
         self.channel = FakeChannel(history, stored)
-        self.message = SimpleNamespace(mentions=list(mentions), reference=reference)
+        self.message = SimpleNamespace(mentions=list(mentions), reference=reference, to_reference=self.to_reference)
         self.sent = []
+        self.options = []
+
+    @staticmethod
+    def to_reference(fail_if_not_exists=True):
+        return SimpleNamespace(command_message=True, fail_if_not_exists=fail_if_not_exists)
 
     async def send(self, content=None, **kwargs):
         self.sent.append(content)
+        self.options.append(kwargs)
 
     def typing(self):
         return FakeTyping()
@@ -259,6 +265,58 @@ def test_failed_call_is_refunded():
 
     assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
     assert cog.limits["questions"].check(ASH.id) is None
+    assert is_reply(ctx.options[0])
+
+
+def is_reply(options) -> bool:
+    '''True when a message was sent as a reply to the command that pings only its author.'''
+
+    reference = options.get("reference")
+    return (
+        reference is not None
+        and reference.command_message
+        and reference.fail_if_not_exists is False
+        and options.get("allowed_mentions") is REPLY_PING
+    )
+
+
+def test_answer_replies_to_the_asker_and_pings_only_them():
+    cog, _ = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
+
+    assert ctx.sent == ["ok"]
+    assert is_reply(ctx.options[0])
+    mentions = REPLY_PING.to_dict()
+    assert mentions["replied_user"] is True
+    assert mentions["parse"] == []
+
+
+def test_long_answer_replies_with_its_first_piece_only():
+    cog, _ = make_cog(response(("word " * 500 + "\n\n") * 2))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
+
+    assert len(ctx.sent) > 1
+    assert is_reply(ctx.options[0])
+    for options in ctx.options[1:]:
+        assert "reference" not in options
+        assert options["allowed_mentions"].to_dict()["parse"] == []
+
+
+def test_refusals_and_usage_messages_reply_too():
+    cog, _ = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question=None))
+    asyncio.run(cog.ask.callback(cog, ctx, question="one"))
+    asyncio.run(cog.ask.callback(cog, ctx, question="two"))
+
+    assert ctx.sent[0].startswith("ask me something")
+    assert ctx.sent[-1].startswith("slow down")
+    assert all(is_reply(options) for options in ctx.options)
 
 
 def test_ask_without_key_says_so(monkeypatch):
