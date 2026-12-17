@@ -29,7 +29,7 @@ pages = (
         "emoji": "🎀",
         "blurb": "games, chat stats, and server stuff!",
         "commands": (
-            ("💬", "ask {question}", "ask me anything and i'll answer in a few sentences, like ``!ask why is the sky blue?``. you get 20 questions a day, one every 30 seconds."),
+            ("💬", "ask {question}", "ask me anything and i'll answer in a few short sentences, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day, one every 30 seconds."),
             ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
             ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
             ("⚖️", "settle {user} {user}", "i read the last 100 messages, figure out the argument, and decide who's right. tagging people is optional: tag two to judge just them, or one to settle it between you and them. you get 5 a day, one every 2 minutes."),
