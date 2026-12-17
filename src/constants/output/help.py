@@ -29,6 +29,9 @@ pages = (
         "emoji": "🎀",
         "blurb": "games, chat stats, and server stuff!",
         "commands": (
+            ("💬", "ask {question}", "ask me anything and i'll answer in a few sentences, like ``!ask why is the sky blue?``. you get 20 questions a day, one every 30 seconds."),
+            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
+            ("⚖️", "settle {user} {user}", "i read the recent chat between two people and decide who's right. tag one person to settle it between you and them, like ``!settle @someone``."),
             ("❓", "wtp", "who's that pokemon! i show a silhouette, and the first person to type its name within 30 seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian."),
             ("🎯", "pick {options...}", "i pick one option at random. split them with commas, like ``!pick socks, shoes``."),
             ("☁️", "wc {user}", "a word cloud from up to 10000 recent messages in this channel. add a username or nickname to see just that person's words."),
