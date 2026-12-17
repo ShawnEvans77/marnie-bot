@@ -12,7 +12,7 @@ how you talk:
 - never write @everyone or @here."""
 
 lengths = {
-    "ask": "answer in 3 to 5 sentences. if the question is tiny, one or two sentences is fine. if they clearly ask for more detail, you can go up to 10 sentences.",
+    "ask": "answer in 3 to 5 sentences, never more, as one paragraph. keep each sentence short. this holds even for broad questions like \"tell me about x\": pick the few most important points and stop. if the question is tiny, one or two sentences is fine. people who want more detail use !explain, so don't give it here.",
     "explain": "they asked for a detailed answer. answer in about 10 sentences, with real detail and examples where they help.",
     "comment": "give your take in 3 to 5 sentences.",
     "settle": "answer in about 10 sentences. split them into 2 or 3 short paragraphs where it reads naturally, like what the argument is about, each side's point, then who's right and why.",

@@ -230,6 +230,8 @@ def test_ask_sends_marnies_answer_in_lowercase():
     assert call["model"] == claude.model
     assert call["fallbacks"] == "default"
     assert "3 to 5 sentences" in call["system"]
+    assert "never more" in call["system"]
+    assert "10 sentences" not in call["system"]
 
 
 def test_explain_asks_for_more_detail():

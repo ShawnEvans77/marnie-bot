@@ -98,8 +98,8 @@ All of her commands are as follows:
 * !**art** {pokemon} - Returns a Pokemon's official artwork. Like !dt, you can query Pokemon by their name or dex number.
 * !**randart** - Returns a random Pokemon's official artwork.
 * !**wtp** - Starts a round of Who's That Pokemon! Shows a silhouette, and the first person to type the Pokemon's name within 30 seconds wins. Forms don't matter, so "landorus" is right for Landorus-Therian, and small typos are forgiven.
-* !**ask** {question} - Answers a question in Marnie's voice, in 3 to 5 sentences. Each person gets 20 questions a day, one every 30 seconds, and the whole bot answers at most 100 a day.
-* !**explain** {question} - Like !ask, but answers in more detail, about 10 sentences. It shares !ask's limits.
+* !**ask** {question} - Answers a question in Marnie's voice, in at most 5 short sentences, even for broad questions. Use !explain for more detail. Each person gets 20 questions a day, one every 30 seconds, and the whole bot answers at most 100 a day.
+* !**explain** {question} - Like !ask, but answers in more detail, about 10 sentences. This is the one to use for "tell me everything about X" questions. It shares !ask's limits.
 * !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 3 to 5 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message to the Claude API.
 * !**settle** {user} {user} - Reads up to 100 recent messages in the channel, works out the argument, and decides who is more right in about 10 sentences. Tagging people is optional: tag two to judge only their messages, or one to settle it between you and them. Each person gets 5 a day, one every 2 minutes, and the whole bot settles at most 20 a day. Note that it sends those messages to the Claude API to be judged.
 * !**review** - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 10 sentences, with a score out of 10. Each person gets 3 a day, one every 10 minutes, and the whole bot reviews at most 10 a day. Note that it sends those messages to the Claude API.
