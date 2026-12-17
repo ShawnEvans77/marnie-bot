@@ -1,4 +1,4 @@
-'''Settings for Marnie's AI commands: !ask, !explain, and !settle.
+'''Settings for Marnie's AI commands: !ask, !explain, !comment, !settle, and !review.
 
 The API key is read from ANTHROPIC_API_KEY in .env. These limits keep the bill small and predictable.'''
 
@@ -12,19 +12,39 @@ effort = "low"
 max_tokens = {
     "ask": 1500,
     "explain": 2000,
-    "settle": 1500,
+    "comment": 1500,
+    "settle": 2500,
+    "review": 2500,
 }
 
-# Spending limits. A question counts toward them as soon as it is asked.
-cooldown_seconds = 30
-daily_limit_per_user = 20
-daily_limit_total = 100
+# Spending limits. Each command belongs to one group, and each group has its own
+# cooldown per person, daily limit per person, and daily limit for the whole bot.
+# A use counts as soon as the command is typed, and is given back if the answer fails.
+# !settle and !review read 100 messages and write about 10 sentences, so they cost
+# about twice as much as a question (2 to 3 cents) and get smaller limits.
+# Worst case for a whole day, with every limit used up: about $3.
+groups = {
+    "ask": "questions",
+    "explain": "questions",
+    "comment": "questions",
+    "settle": "settles",
+    "review": "reviews",
+}
+
+limits = {
+    "questions": {"cooldown_seconds": 30, "per_user": 20, "total": 100},
+    "settles": {"cooldown_seconds": 120, "per_user": 5, "total": 20},
+    "reviews": {"cooldown_seconds": 600, "per_user": 3, "total": 10},
+}
 
 # Longest question someone may ask, in characters.
 max_question_length = 1000
 
-# !settle reads up to this many recent messages in the channel,
-# and sends at most this many characters of them.
-settle_history_limit = 100
-settle_max_characters = 8000
-settle_max_message_characters = 400
+# !comment reads at most this many characters of the message it replies to.
+comment_max_characters = 2000
+
+# !settle and !review read up to this many recent messages in the channel,
+# and send at most this many characters of them.
+history_limit = 100
+history_max_characters = 8000
+history_max_message_characters = 400
