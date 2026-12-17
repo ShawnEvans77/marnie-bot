@@ -5,9 +5,12 @@ from types import SimpleNamespace
 import discord
 import pytest
 
-from src.bot.cogs.ask import REPLY_PING, Ask, answer_text
+from src.bot.cogs.ask import REPLY_PING, Ask, answer_text, content_to_send_back
 from src.constants.api import claude
-from src.utils.ask import UsageLimits, chat_transcript, lowercase_outside_code, split_message, wait_text
+from src.utils.ask import (
+    UsageLimits, chat_transcript, has_words, look_up_members, lowercase_outside_code, member_list, pinged_people,
+    pings_to_names, split_message, wait_text,
+)
 
 
 class Clock:
@@ -170,6 +173,8 @@ class FakeMessages:
 
     async def create(self, **kwargs):
         self.calls.append(kwargs)
+        if isinstance(self.reply, list):
+            return self.reply[min(len(self.calls), len(self.reply)) - 1]
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply
@@ -334,7 +339,7 @@ def test_settle_between_asker_and_one_tagged_person():
     history = [message(ASH, "fire beats grass"), message(GARY, "water beats fire though")]
     ctx = FakeCtx(mentions=[GARY], history=history)
 
-    asyncio.run(cog.settle.callback(cog, ctx, query="@gary"))
+    asyncio.run(cog.settle.callback(cog, ctx, query="<@2>"))
 
     assert ctx.sent == ["gary wins"]
     prompt = messages.calls[0]["messages"][0]["content"]
@@ -363,7 +368,7 @@ def test_settle_with_tags_focuses_on_them():
     history = [message(ASH, "fire beats grass"), message(OTHER, "who cares"), message(GARY, "water beats fire")]
     ctx = FakeCtx(mentions=[ASH, GARY], history=history)
 
-    asyncio.run(cog.settle.callback(cog, ctx, query="@ash @gary"))
+    asyncio.run(cog.settle.callback(cog, ctx, query="<@1> <@2>"))
 
     prompt = messages.calls[0]["messages"][0]["content"]
     assert "focus on the argument between ash and gary" in prompt
@@ -517,8 +522,248 @@ def test_settle_without_both_talking_is_refunded():
     cog, messages = make_cog(response("ok"))
     ctx = FakeCtx(mentions=[GARY], history=[message(ASH, "hi")])
 
-    asyncio.run(cog.settle.callback(cog, ctx, query="@gary"))
+    asyncio.run(cog.settle.callback(cog, ctx, query="<@2>"))
 
     assert not messages.calls
     assert "nothing to settle" in ctx.sent[0]
     assert cog.limits["settles"].check(ASH.id) is None
+
+
+def prompt_of(messages) -> str:
+    return messages.calls[0]["messages"][0]["content"]
+
+
+def test_pinged_people_go_by_the_text():
+    # Discord's list is unordered, and holds the replied-to author (Brock) too.
+    mentions = [GARY, OTHER, ASH, person(99, "Marnie")]
+
+    assert pinged_people("<@1> vs <@!2> <@1> <@99>", mentions, 99) == [ASH, GARY]
+    assert pinged_people(None, mentions, 99) == []
+    assert pinged_people("<@404>", mentions, 99) == []
+
+
+@pytest.mark.parametrize("text, expected", [
+    (None, False),
+    ("  ", False),
+    ("<@1> <@2>", False),
+    ("<@1> vs. <@!2>", False),
+    ("<@1> and <@2>?", False),
+    ("ash gary", True),
+    ("<@1> cheated", True),
+])
+def test_has_words(text, expected):
+    assert has_words(text) is expected
+
+
+def test_pings_to_names():
+    assert pings_to_names("is <@1> or <@!2> right, <@404>?", [ASH, GARY]) == "is @ash or @gary right, @someone?"
+
+
+def test_member_list_has_every_name_but_no_bots():
+    john = SimpleNamespace(id=4, display_name="John McClane", global_name="Johnny", name="diehard88", bot=False)
+
+    assert member_list([ASH, john, BOT], 100) == "ash\njohn mcclane (also called johnny, diehard88)"
+    assert member_list([ASH, GARY, OTHER], 2) == "ash\ngary"
+
+
+def test_settle_with_a_description_sends_it_with_members_and_chat():
+    cog, messages = make_cog(response("Gary Is Right"))
+    history = [message(ASH, "he muted me again"), message(OTHER, "lmao")]
+    ctx = FakeCtx(author=OTHER, history=history)
+    query = "Ash keeps getting muted by Gary. Ash thinks this is unjust. Is Ash right?"
+
+    asyncio.run(cog.settle.callback(cog, ctx, query=query))
+
+    assert ctx.sent == ["gary is right"]
+    prompt = prompt_of(messages)
+    assert f"<request>\n{query}\n</request>" in prompt
+    assert "<members>\nash\ngary\nbrock\n</members>" in prompt
+    assert "<chat>\nash: he muted me again\nbrock: lmao\n</chat>" in prompt
+    assert "brock asked you to settle" in prompt
+    assert "pinged in the request" not in prompt
+    assert "{" not in prompt
+
+
+def test_settle_with_a_description_works_in_a_quiet_channel():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.settle.callback(cog, ctx, query="ash {says} gary cheated"))
+
+    assert ctx.sent == ["ok"]
+    assert "ash {says} gary cheated" in prompt_of(messages)
+    assert "nobody has talked here recently" in prompt_of(messages)
+
+
+def test_settle_with_pings_and_words_names_the_pinged_people():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(author=OTHER, mentions=[GARY, ASH], history=[message(OTHER, "hi")])
+
+    asyncio.run(cog.settle.callback(cog, ctx, query="<@1> keeps getting muted by <@2>, is that fair?"))
+
+    prompt = prompt_of(messages)
+    assert "@ash keeps getting muted by @gary, is that fair?" in prompt
+    assert "the people pinged in the request are ash and gary." in prompt
+    assert "brock: hi" in prompt
+
+
+def test_settle_with_plain_names_leaves_the_matching_to_claude():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+
+    asyncio.run(cog.settle.callback(cog, ctx, query="ash gary"))
+
+    assert "<request>\nash gary\n</request>" in prompt_of(messages)
+
+
+def test_settle_as_a_reply_does_not_count_the_replied_person_as_pinged():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(mentions=[GARY], history=[message(ASH, "a"), message(OTHER, "b")])
+
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+
+    assert "ash: a\nbrock: b" in prompt_of(messages)
+
+
+@pytest.mark.parametrize("name, group", [("settle", "settles"), ("review", "reviews")])
+def test_long_text_is_turned_down_for_free(name, group):
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+
+    asyncio.run(getattr(cog, name).callback(cog, ctx, query="a" * (claude.max_question_length + 1)))
+
+    assert not messages.calls
+    assert "that's a lot" in ctx.sent[0]
+    assert cog.limits[group].check(ASH.id) is None
+
+
+def test_review_passes_the_request_along():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(mentions=[GARY], history=[message(GARY, "knock knock")])
+
+    asyncio.run(cog.review.callback(cog, ctx, query="was <@2> funny?"))
+
+    prompt = prompt_of(messages)
+    assert "<request>\nwas @gary funny?\n</request>" in prompt
+    assert "<members>" in prompt
+    assert "never mean, even if the request asks" in prompt
+    assert "gary: knock knock" in prompt
+
+
+def test_review_without_text_has_no_request():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(GARY, "hi")])
+
+    asyncio.run(cog.review.callback(cog, ctx, query=None))
+
+    assert "<request>" not in prompt_of(messages)
+    assert "<members>" not in prompt_of(messages)
+
+
+JOHN = SimpleNamespace(
+    id=4, display_name="John McClane", global_name="Johnny", name="diehard88", nick="John McClane", bot=False,
+    joined_at=datetime.datetime(2025, 3, 9), created_at=datetime.datetime(2019, 7, 1),
+)
+
+
+def lookup_call(name, call_id="call_1", tool="look_up_members"):
+    return SimpleNamespace(
+        stop_reason="tool_use",
+        content=[
+            SimpleNamespace(type="thinking", thinking=""),
+            SimpleNamespace(type="tool_use", id=call_id, name=tool, input={"name": name}),
+        ],
+    )
+
+
+def test_look_up_members_by_any_name_or_id():
+    expected = (
+        "matching members:\nshown as: John McClane, username: diehard88, account display name: Johnny, "
+        "server nickname: John McClane, id: 4, joined server: 2025-03-09, account made: 2019-07-01"
+    )
+    for name in ("mcclane", "JOHNNY", "@diehard", "4"):
+        assert look_up_members([ASH, JOHN], name, 100) == expected
+
+
+def test_look_up_members_sends_everyone_when_nothing_matches():
+    everyone = "shown as: Ash, username: ash, id: 1\nshown as: Gary, username: gary, id: 2"
+
+    assert look_up_members([ASH, GARY], "jon", 100) == "nobody's name contains \"jon\". the server's members:\n" + everyone
+    assert look_up_members([ASH, GARY], "", 100) == "the server's members:\n" + everyone
+    assert look_up_members([ASH, GARY], "", 1).endswith("id: 1")
+
+
+def test_ask_can_look_someone_up():
+    call = lookup_call("gary")
+    cog, messages = make_cog([call, response("Gary's Id Is 2")])
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="what's gary's id?"))
+
+    assert ctx.sent == ["gary's id is 2"]
+    first, second = messages.calls
+    assert first["tools"][0]["name"] == "look_up_members"
+    assert "tool_choice" not in first
+    assert len(first["messages"]) == 1
+    assert second["messages"][1] == {"role": "assistant", "content": call.content}
+    assert second["messages"][2]["content"] == [{
+        "type": "tool_result", "tool_use_id": "call_1",
+        "content": "matching members:\nshown as: Gary, username: gary, id: 2",
+    }]
+
+
+def test_lookups_stop_at_the_limit():
+    cog, messages = make_cog([lookup_call("a")] * claude.max_lookups + [response("Ok")])
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="who?"))
+
+    assert ctx.sent == ["ok"]
+    assert len(messages.calls) == claude.max_lookups + 1
+    assert messages.calls[-1]["tool_choice"] == {"type": "none"}
+    assert "tool_choice" not in messages.calls[-2]
+
+
+def test_a_wrong_lookup_gets_an_error_back():
+    cog, messages = make_cog([lookup_call("a", tool="ban_members"), response("ok")])
+
+    asyncio.run(cog.ask.callback(cog, FakeCtx(), question="who?"))
+
+    assert messages.calls[1]["messages"][2]["content"][0]["is_error"] is True
+
+
+def test_no_lookup_in_dms():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx()
+    ctx.guild = None
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
+
+    assert "tools" not in messages.calls[0]
+    assert "look_up_members" not in messages.calls[0]["system"]
+
+
+def test_content_before_a_fallback_is_left_out():
+    blocks = [SimpleNamespace(type=kind) for kind in ("thinking", "text", "tool_use", "fallback", "thinking", "tool_use")]
+
+    assert [block.type for block in content_to_send_back(blocks)] == ["text", "fallback", "thinking", "tool_use"]
+    assert content_to_send_back(blocks[:3]) == blocks[:3]
+
+
+def test_claude_knows_who_is_asking():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(author=GARY, history=[message(GARY, "a"), message(ASH, "b")])
+
+    asyncio.run(cog.settle.callback(cog, ctx, query="am i right or was ash right?"))
+
+    assert "talking to you is gary (username gary, id 2)" in messages.calls[0]["system"]
+    assert '"i" and "me" in the request mean gary' in prompt_of(messages)
+
+
+def test_pings_become_names_in_questions_and_chat():
+    cog, messages = make_cog(response("ok"))
+    asyncio.run(cog.ask.callback(cog, FakeCtx(mentions=[GARY]), question="who is <@2>?"))
+    assert prompt_of(messages) == "who is @gary?"
+
+    chat = [SimpleNamespace(author=ASH, content="<@2> is wrong", mentions=[GARY])]
+    assert chat_transcript(chat, "!", 8000, 400) == "ash: @gary is wrong"

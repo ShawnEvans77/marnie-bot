@@ -22,7 +22,7 @@ max_tokens = {
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages and write about 10 sentences, so they cost
 # about twice as much as a question (2 to 3 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $3.
+# Worst case for a whole day, with every limit used up: about $4, member lookups included.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -48,3 +48,11 @@ comment_max_characters = 2000
 history_limit = 100
 history_max_characters = 8000
 history_max_message_characters = 400
+
+# When someone types words after !settle or !review, the names of at most this many
+# members are sent too, so Claude can tell who they mean.
+member_list_max = 100
+
+# In a server, every AI command may look up members (usernames, nicknames, ids) when it
+# needs to know who someone is. Each lookup is one more request, usually under a cent.
+max_lookups = 2

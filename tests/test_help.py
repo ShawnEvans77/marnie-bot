@@ -48,7 +48,7 @@ def test_every_command_is_documented_exactly_once(marnie):
 def test_embeds_fit_discord_limits():
     embeds = help_menu.build_embeds("!", "https://example.com/avatar.png")
 
-    assert len(embeds) == len(h.pages) == 2
+    assert len(embeds) == len(h.pages) == 3
 
     for number, embed in enumerate(embeds, start=1):
         assert len(embed.title) <= 256
@@ -56,7 +56,7 @@ def test_embeds_fit_discord_limits():
         assert 1 <= len(embed.fields) <= 25
         assert all(len(field.name) <= 256 and 1 <= len(field.value) <= 1024 for field in embed.fields)
         assert len(embed) <= 6000
-        assert embed.footer.text.startswith(f"page {number}/2")
+        assert embed.footer.text.startswith(f"page {number}/3")
         assert embed.color.value == 0xff76aa
         assert embed.thumbnail.url == "https://example.com/avatar.png"
 
@@ -71,31 +71,33 @@ def test_embed_fields_show_the_prefix_and_usage():
 def test_text_pages_fit_in_discord_messages():
     texts = help_menu.build_text_pages("!")
 
-    assert len(texts) == 2
+    assert len(texts) == 3
     assert all(len(text) <= 2000 for text in texts)
     assert "* !**dt** {query} - " in texts[0]
     assert "* !**wtp** - " in texts[1]
+    assert "* !**ask** {question} - " in texts[2]
 
 
 def test_buttons_flip_pages_and_switch_off_at_the_ends():
     async def scenario():
         menu = help_menu.HelpMenu(help_menu.build_embeds("!"))
-        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (True, False, "page 1/2")
+        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (True, False, "page 1/3")
         assert menu.page_number.disabled is True
 
         forward = SimpleNamespace(response=FakeResponse())
         await menu.next_page.callback(forward)
         assert forward.response.edits == [{"embed": menu.embeds[1], "view": menu}]
-        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (False, True, "page 2/2")
+        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (False, False, "page 2/3")
 
         back = SimpleNamespace(response=FakeResponse())
         await menu.previous_page.callback(back)
         assert back.response.edits == [{"embed": menu.embeds[0], "view": menu}]
-        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (True, False, "page 1/2")
+        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (True, False, "page 1/3")
 
         # A stray press past either end stays on a real page.
         await menu.show_page(SimpleNamespace(response=FakeResponse()), 99)
-        assert menu.page == 1
+        assert menu.page == 2
+        assert (menu.previous_page.disabled, menu.next_page.disabled, menu.page_number.label) == (False, True, "page 3/3")
         await menu.show_page(SimpleNamespace(response=FakeResponse()), -5)
         assert menu.page == 0
 

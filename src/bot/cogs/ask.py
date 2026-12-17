@@ -1,5 +1,4 @@
 from discord.ext import commands
-from ..helpers import find_member
 from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils
@@ -20,6 +19,31 @@ REPLY_PING = discord.AllowedMentions(everyone=False, users=False, roles=False, r
 # Server-side fallback: if the model declines a request for policy reasons,
 # the API retries it on a fallback model in the same call.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+LOOKUP_TOOL = {
+    "name": "look_up_members",
+    "description": persona.lookup_description,
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"name": {"type": "string", "description": persona.lookup_name_description}},
+        "required": ["name"],
+        "additionalProperties": False,
+    },
+}
+
+
+def content_to_send_back(content) -> list:
+    '''The parts of a response to repeat to the API when answering its lookups.
+
+    When a fallback model took over partway, the API wants the first model's thinking and
+    tool calls from before the switch left out.'''
+
+    switch = max((index for index, block in enumerate(content) if block.type == "fallback"), default=0)
+    return [
+        block for index, block in enumerate(content)
+        if index >= switch or block.type in ("text", "fallback")
+    ]
 
 
 def answer_text(response) -> str | None:
@@ -110,12 +134,13 @@ class Ask(commands.Cog):
         if not await self.ready(ctx, "comment"):
             return
 
+        content = ask_utils.pings_to_names(content, getattr(original, "mentions", ()))
         if len(content) > claude.comment_max_characters:
             content = content[:claude.comment_max_characters] + "..."
 
         prompt = f"{persona.comment_instructions}\n\n<message>\n{ask_utils.name_of(original.author)}: {content}\n</message>"
         if question and question.strip():
-            prompt += f"\n\n{ask_utils.name_of(ctx.author)} also said: {question.strip()}"
+            prompt += f"\n\n{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}"
 
         await self.reply(ctx, prompt, "comment")
 
@@ -144,7 +169,12 @@ class Ask(commands.Cog):
             await say(ctx, "i can only settle arguments inside a server, silly!")
             return
 
-        people = self.people_to_settle(ctx, query)
+        pinged = ask_utils.pinged_people(query, ctx.message.mentions, ctx.me.id)
+        if ask_utils.has_words(query):
+            await self.settle_described(ctx, query, pinged)
+            return
+
+        people = self.people_to_settle(ctx, pinged)
         if not await self.ready(ctx, "settle"):
             return
 
@@ -173,13 +203,40 @@ class Ask(commands.Cog):
 
         await self.reply(ctx, prompt, "settle")
 
+    async def settle_described(self, ctx, query: str, pinged: list):
+        '''Settles an argument described in words, or between people named without pinging them.
+
+        Claude works out who is meant, from the member list and the recent chat. The people don't
+        need to have talked recently, because the description may be all there is.'''
+
+        if await self.too_long(ctx, query) or not await self.ready(ctx, "settle"):
+            return
+
+        history = await self.recent_messages(ctx, "settle")
+        if history is None:
+            return
+
+        transcript = ask_utils.chat_transcript(
+            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
+        )
+
+        prompt = persona.settle_described_instructions.format(asker=ask_utils.name_of(ctx.author))
+        if pinged:
+            names = " and ".join(ask_utils.name_of(member) for member in pinged)
+            prompt += "\n\n" + persona.settle_pinged.format(names=names)
+        prompt += self.request_and_members(ctx, query)
+        prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
+
+        await self.reply(ctx, prompt, "settle")
+
     @commands.command()
-    async def review(self, ctx):
+    async def review(self, ctx, *, query: str = None):
         if ctx.guild is None:
             await say(ctx, "i can only review chats inside a server, silly!")
             return
 
-        if not await self.ready(ctx, "review"):
+        query = (query or "").strip()
+        if await self.too_long(ctx, query) or not await self.ready(ctx, "review"):
             return
 
         history = await self.recent_messages(ctx, "review")
@@ -194,8 +251,28 @@ class Ask(commands.Cog):
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
-        prompt = f"{persona.review_instructions}\n\n<chat>\n{transcript}\n</chat>"
+        prompt = persona.review_instructions
+        if query:
+            prompt += "\n\n" + persona.review_request.format(asker=ask_utils.name_of(ctx.author))
+            prompt += self.request_and_members(ctx, query)
+        prompt += f"\n\n<chat>\n{transcript}\n</chat>"
         await self.reply(ctx, prompt, "review")
+
+    def request_and_members(self, ctx, query: str) -> str:
+        '''What the person typed after the command, and who is in the server, for the prompt.'''
+
+        request = ask_utils.pings_to_names(query, ctx.message.mentions).strip()
+        members = ask_utils.member_list(ctx.guild.members, claude.member_list_max)
+        return f"\n\n<request>\n{request}\n</request>\n\n<members>\n{members}\n</members>"
+
+    async def too_long(self, ctx, text: str) -> bool:
+        '''Tells the person when their text is over the limit.'''
+
+        if len(text) <= claude.max_question_length:
+            return False
+
+        await say(ctx, f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
+        return True
 
     async def recent_messages(self, ctx, mode: str):
         '''The channel's recent messages before the command, oldest first. None (and a refund) if Marnie can't read them.'''
@@ -210,26 +287,16 @@ class Ask(commands.Cog):
         history.reverse()
         return history
 
-    def people_to_settle(self, ctx, query: str | None):
-        '''The two people in an argument: two tagged people, or the asker and one tagged person.
+    def people_to_settle(self, ctx, pinged: list):
+        '''The two people in an argument: two pinged people, or the asker and one pinged person.
 
-        Returns None when the command doesn't name two people, so the whole chat is read.'''
+        Returns None when nobody else is pinged, so the whole chat is read.'''
 
-        people = [member for member in ctx.message.mentions if member.id != ctx.me.id]
-
-        if not people and query:
-            for name in query.replace(",", " ").split():
-                member = find_member(ctx.guild, name)
-                if member is not None and member not in people:
-                    people.append(member)
-
+        people = list(pinged)
         if len(people) == 1 and people[0].id != ctx.author.id:
             people.insert(0, ctx.author)
 
-        if len(people) < 2 or people[0].id == people[1].id:
-            return None
-
-        return people[:2]
+        return people[:2] if len(people) >= 2 else None
 
     async def answer_question(self, ctx, question: str | None, mode: str):
         if not question or not question.strip():
@@ -243,7 +310,7 @@ class Ask(commands.Cog):
         if not await self.ready(ctx, mode):
             return
 
-        await self.reply(ctx, question.strip(), mode)
+        await self.reply(ctx, ask_utils.pings_to_names(question.strip(), ctx.message.mentions), mode)
 
     async def ready(self, ctx, mode: str) -> bool:
         '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
@@ -269,20 +336,62 @@ class Ask(commands.Cog):
         limits.use(ctx.author.id)
         return True
 
+    async def answer(self, ctx, prompt: str, mode: str):
+        '''Claude's final response. In a server, Claude may look up members first if it needs to.'''
+
+        asker = persona.asker.format(
+            name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id,
+        )
+        system = [persona.personality, persona.lengths[mode], asker]
+        options = {}
+        if ctx.guild is not None:
+            system.append(persona.lookup)
+            options["tools"] = [LOOKUP_TOOL]
+
+        messages = [{"role": "user", "content": prompt}]
+        lookups = 0
+
+        while True:
+            if options and lookups == claude.max_lookups:
+                options["tool_choice"] = {"type": "none"}
+
+            response = await self.client.beta.messages.create(
+                model=claude.model,
+                max_tokens=claude.max_tokens[mode],
+                output_config={"effort": claude.effort},
+                system="\n\n".join(system),
+                messages=messages,
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+                **options,
+            )
+            if response.stop_reason != "tool_use" or lookups == claude.max_lookups:
+                return response
+
+            lookups += 1
+            content = content_to_send_back(response.content)
+            results = [self.run_lookup(ctx, block) for block in content if block.type == "tool_use"]
+            messages = messages + [
+                {"role": "assistant", "content": content},
+                {"role": "user", "content": results},
+            ]
+
+    def run_lookup(self, ctx, call) -> dict:
+        '''Answers one of Claude's member lookups.'''
+
+        result = {"type": "tool_result", "tool_use_id": call.id}
+        name = call.input.get("name") if isinstance(call.input, dict) else None
+        if call.name != LOOKUP_TOOL["name"] or not isinstance(name, str):
+            return {**result, "content": "use look_up_members with a name", "is_error": True}
+
+        return {**result, "content": ask_utils.look_up_members(ctx.guild.members, name, claude.member_list_max)}
+
     async def reply(self, ctx, prompt: str, mode: str):
         '''Asks Claude and sends the answer, split into as many messages as it needs.'''
 
         async with ctx.typing():
             try:
-                response = await self.client.beta.messages.create(
-                    model=claude.model,
-                    max_tokens=claude.max_tokens[mode],
-                    output_config={"effort": claude.effort},
-                    system=f"{persona.personality}\n\n{persona.lengths[mode]}",
-                    messages=[{"role": "user", "content": prompt}],
-                    betas=[FALLBACK_BETA],
-                    fallbacks="default",
-                )
+                response = await self.answer(ctx, prompt, mode)
             except Exception as error:
                 self.limits_for(mode).refund(ctx.author.id)
                 log.exception("%s failed", mode)
