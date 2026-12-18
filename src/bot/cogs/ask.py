@@ -79,6 +79,17 @@ def error_message(error: Exception) -> str:
     return "something went wrong on my end... try again in a bit?"
 
 
+def length_for(mode: str, request: str | None) -> str:
+    '''How long the answer should be. A shorter length the person asked for replaces the usual one,
+    so Claude never sees two lengths that disagree.'''
+
+    count = ask_utils.sentences_asked_for(request)
+    if count is None or not 1 <= count <= persona.most_sentences[mode]:
+        return persona.lengths[mode]
+
+    return persona.exact_length.format(count=f"{count} sentence{'s' if count != 1 else ''}")
+
+
 async def say(ctx, content: str):
     '''Sends a message as a Discord reply to the command, pinging the person who used it, so it
     is clear whose question an answer goes with. If the command message was deleted, it is sent
@@ -147,7 +158,7 @@ class Ask(commands.Cog):
         if question and question.strip():
             prompt += f"\n\n{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}"
 
-        await self.reply(ctx, prompt, "comment")
+        await self.reply(ctx, prompt, "comment", question)
 
     async def replied_to(self, ctx):
         '''The message the command replies to, or None if it isn't a reply or the message is gone.'''
@@ -232,7 +243,7 @@ class Ask(commands.Cog):
         prompt += self.request_and_members(ctx, query)
         prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
 
-        await self.reply(ctx, prompt, "settle")
+        await self.reply(ctx, prompt, "settle", query)
 
     @commands.command()
     async def review(self, ctx, *, query: str = None):
@@ -261,7 +272,7 @@ class Ask(commands.Cog):
             prompt += "\n\n" + persona.review_request.format(asker=ask_utils.name_of(ctx.author))
             prompt += self.request_and_members(ctx, query)
         prompt += f"\n\n<chat>\n{transcript}\n</chat>"
-        await self.reply(ctx, prompt, "review")
+        await self.reply(ctx, prompt, "review", query)
 
     def request_and_members(self, ctx, query: str) -> str:
         '''What the person typed after the command, and who is in the server, for the prompt.'''
@@ -315,7 +326,7 @@ class Ask(commands.Cog):
         if not await self.ready(ctx, mode):
             return
 
-        await self.reply(ctx, ask_utils.pings_to_names(question.strip(), ctx.message.mentions), mode)
+        await self.reply(ctx, ask_utils.pings_to_names(question.strip(), ctx.message.mentions), mode, question)
 
     async def ready(self, ctx, mode: str) -> bool:
         '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
@@ -341,13 +352,13 @@ class Ask(commands.Cog):
         limits.use(ctx.author.id)
         return True
 
-    async def answer(self, ctx, prompt: str, mode: str):
+    async def answer(self, ctx, prompt: str, mode: str, request: str | None = None):
         '''Claude's final response. In a server, Claude may look up members first if it needs to.'''
 
         asker = persona.asker.format(
             name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id,
         )
-        system = [persona.personality, persona.lengths[mode], persona.reply_format, asker]
+        system = [persona.personality, length_for(mode, request), persona.length_requests, persona.reply_format, asker]
         options = {}
         if ctx.guild is not None:
             system.append(persona.lookup)
@@ -391,12 +402,14 @@ class Ask(commands.Cog):
 
         return {**result, "content": ask_utils.look_up_members(ctx.guild.members, name, claude.member_list_max)}
 
-    async def reply(self, ctx, prompt: str, mode: str):
-        '''Asks Claude and sends the answer, split into as many messages as it needs.'''
+    async def reply(self, ctx, prompt: str, mode: str, request: str | None = None):
+        '''Asks Claude and sends the answer, split into as many messages as it needs.
+
+        request is what the person typed after the command, which may ask for a length.'''
 
         async with ctx.typing():
             try:
-                response = await self.answer(ctx, prompt, mode)
+                response = await self.answer(ctx, prompt, mode, request)
             except Exception as error:
                 self.limits_for(mode).refund(ctx.author.id)
                 log.exception("%s failed", mode)
