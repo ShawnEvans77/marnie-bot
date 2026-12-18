@@ -397,19 +397,19 @@ def test_any_ai_command_starts_the_cooldown_for_all_of_them():
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 2 minutes and 30 seconds <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
 
-    clock.now = 149
+    clock.now = 59
     asyncio.run(cog.review.callback(cog, ctx, query=None))
     assert len(messages.calls) == 1
     assert ctx.sent[-1] == "slow down... try again in 1 second <3"
 
-    clock.now = 150
+    clock.now = 60
     asyncio.run(cog.review.callback(cog, ctx, query=None))
     assert len(messages.calls) == 2
 
-    # Another review waits 10 minutes, but other commands only wait 2.5.
-    clock.now = 300
+    # Another review waits 10 minutes, but other commands only wait 1.
+    clock.now = 120
     asyncio.run(cog.review.callback(cog, ctx, query=None))
     assert len(messages.calls) == 2
     asyncio.run(cog.explain.callback(cog, ctx, question="hi"))
@@ -437,20 +437,20 @@ def test_explain_has_its_own_limit_inside_the_shared_one():
     assert len(messages.calls) == 3
     assert ctx.sent[-1] == "you've used all 3 of your ``!explain`` uses for today lmao. you still have ``!ask`` tho 💕"
 
-    ask_many(cog, ctx, "ask", 8)
-    assert len(messages.calls) == 10
-    assert ctx.sent[-1] == "you've used all 10 of your questions for today lmao. try again tomorrow 💕"
+    ask_many(cog, ctx, "ask", 18)
+    assert len(messages.calls) == 20
+    assert ctx.sent[-1] == "you've used all 20 of your questions for today lmao. try again tomorrow 💕"
 
 
 def test_ask_can_use_up_the_questions_before_explain():
     cog, messages = make_cog(response("ok"))
     ctx = FakeCtx()
 
-    ask_many(cog, ctx, "ask", 10)
+    ask_many(cog, ctx, "ask", 20)
     ask_many(cog, ctx, "explain", 1)
 
-    assert len(messages.calls) == 10
-    assert ctx.sent[-1].startswith("you've used all 10 of your questions")
+    assert len(messages.calls) == 20
+    assert ctx.sent[-1].startswith("you've used all 20 of your questions")
 
 
 def test_failed_explains_are_given_back():
@@ -606,7 +606,7 @@ def test_settle_has_its_own_limits():
     asyncio.run(cog.ask.callback(cog, ctx, question="still allowed?"))
 
     assert len(messages.calls) == 2
-    assert ctx.sent[1] == "slow down... try again in 2 minutes and 30 seconds <3"
+    assert ctx.sent[1] == "slow down... try again in 1 minute <3"
 
 
 def test_settle_daily_limit_message():
