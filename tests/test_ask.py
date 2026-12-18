@@ -387,6 +387,55 @@ def test_cooldown_stops_a_second_question():
     assert ctx.sent[-1].startswith("slow down")
 
 
+def ask_many(cog, ctx, name, times):
+    for number in range(times):
+        cog.limits["questions"].last_used.clear()  # Skips the cooldown.
+        asyncio.run(getattr(cog, name).callback(cog, ctx, question=f"question {number}"))
+
+
+def test_explain_has_its_own_limit_inside_the_shared_one():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    ask_many(cog, ctx, "explain", 4)
+    assert len(messages.calls) == 3
+    assert ctx.sent[-1] == "you've used all 3 of your ``!explain`` uses for today lmao. you still have ``!ask`` tho 💕"
+
+    ask_many(cog, ctx, "ask", 8)
+    assert len(messages.calls) == 10
+    assert ctx.sent[-1] == "you've used all 10 of your questions for today lmao. try again tomorrow 💕"
+
+
+def test_ask_can_use_up_the_questions_before_explain():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx()
+
+    ask_many(cog, ctx, "ask", 10)
+    ask_many(cog, ctx, "explain", 1)
+
+    assert len(messages.calls) == 10
+    assert ctx.sent[-1].startswith("you've used all 10 of your questions")
+
+
+def test_failed_explains_are_given_back():
+    cog, messages = make_cog(RuntimeError("boom"))
+    ask_many(cog, FakeCtx(), "explain", 6)
+    assert len(messages.calls) == 6
+
+
+def test_command_limit_is_per_person_and_resets_each_day():
+    clock = Clock()
+    limits = UsageLimits(0, 10, 100, {"explain": 1}, clock=clock, today=lambda: clock.day)
+
+    limits.use(1, "explain")
+    assert limits.check(1, "explain") == "command"
+    assert limits.check(1, "ask") is None
+    assert limits.check(2, "explain") is None
+
+    clock.day += datetime.timedelta(days=1)
+    assert limits.check(1, "explain") is None
+
+
 def test_failed_call_is_refunded():
     cog, _ = make_cog(RuntimeError("boom"))
     ctx = FakeCtx()

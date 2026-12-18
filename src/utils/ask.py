@@ -10,27 +10,32 @@ CODE_SPAN = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
 class UsageLimits:
     '''Tracks a cooldown per person, a daily limit per person, and a daily limit for everyone together.
 
-    Days reset at midnight UTC. Pass clock and today to control time in tests.'''
+    A command can also have a smaller daily limit per person inside the shared one, given in
+    command_limits, like {"explain": 3}. Days reset at midnight UTC. Pass clock and today to control time in tests.'''
 
     def __init__(self, cooldown_seconds: float, daily_per_user: int, daily_total: int,
-                 clock=time.monotonic, today=lambda: datetime.datetime.now(datetime.UTC).date()):
+                 command_limits: dict[str, int] | None = None, clock=time.monotonic,
+                 today=lambda: datetime.datetime.now(datetime.UTC).date()):
         self.cooldown_seconds = cooldown_seconds
         self.daily_per_user = daily_per_user
         self.daily_total = daily_total
+        self.command_limits = command_limits or {}
         self.clock = clock
         self.today = today
         self.last_used = {}
         self.day = None
         self.user_counts = {}
+        self.command_counts = {}
         self.total_count = 0
 
     def reset_if_new_day(self):
         if self.day != self.today():
             self.day = self.today()
             self.user_counts = {}
+            self.command_counts = {}
             self.total_count = 0
 
-    def check(self, user_id: int) -> str | None:
+    def check(self, user_id: int, command: str | None = None) -> str | None:
         '''Returns why a person can't ask right now, or None if they can.'''
 
         self.reset_if_new_day()
@@ -40,6 +45,9 @@ class UsageLimits:
 
         if self.user_counts.get(user_id, 0) >= self.daily_per_user:
             return "user"
+
+        if command in self.command_limits and self.command_counts.get((user_id, command), 0) >= self.command_limits[command]:
+            return "command"
 
         last = self.last_used.get(user_id)
         if last is not None and self.clock() - last < self.cooldown_seconds:
@@ -55,20 +63,23 @@ class UsageLimits:
             return 0
         return max(1, int(self.cooldown_seconds - (self.clock() - last) + 0.999))
 
-    def use(self, user_id: int):
+    def use(self, user_id: int, command: str | None = None):
         '''Counts one question.'''
 
         self.reset_if_new_day()
         self.last_used[user_id] = self.clock()
         self.user_counts[user_id] = self.user_counts.get(user_id, 0) + 1
+        self.command_counts[user_id, command] = self.command_counts.get((user_id, command), 0) + 1
         self.total_count += 1
 
-    def refund(self, user_id: int):
+    def refund(self, user_id: int, command: str | None = None):
         '''Takes back one question that failed before it could be answered.'''
 
         if self.user_counts.get(user_id, 0) > 0:
             self.user_counts[user_id] -= 1
             self.total_count = max(0, self.total_count - 1)
+        if self.command_counts.get((user_id, command), 0) > 0:
+            self.command_counts[user_id, command] -= 1
         self.last_used.pop(user_id, None)
 
 
