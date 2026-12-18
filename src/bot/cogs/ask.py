@@ -352,8 +352,14 @@ class Ask(commands.Cog):
         if reason == "command":
             await say(ctx, f"you've used all {claude.command_limits[mode]} of your ``{command.prefix}{mode}`` uses for today lmao. you still have ``{command.prefix}ask`` tho 💕")
             return False
-        if reason == "cooldown":
-            await say(ctx, f"slow down... try again in {ask_utils.wait_text(limits.seconds_left(ctx.author.id))} <3")
+
+        # Using any AI command starts the shared cooldown for all of them.
+        wait = max(
+            limits.seconds_left(ctx.author.id),
+            *(used.seconds_left(ctx.author.id, claude.shared_cooldown_seconds) for used in self.limits.values()),
+        )
+        if wait > 0:
+            await say(ctx, f"slow down... try again in {ask_utils.wait_text(wait)} <3")
             return False
 
         limits.use(ctx.author.id, mode)

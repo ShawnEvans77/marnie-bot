@@ -387,6 +387,42 @@ def test_cooldown_stops_a_second_question():
     assert ctx.sent[-1].startswith("slow down")
 
 
+def test_any_ai_command_starts_the_cooldown_for_all_of_them():
+    cog, messages = make_cog(response("ok"))
+    clock = Clock()
+    for limits in cog.limits.values():
+        limits.clock = clock
+    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
+    asyncio.run(cog.settle.callback(cog, ctx, query=None))
+    assert len(messages.calls) == 1
+    assert ctx.sent[-1] == "slow down... try again in 2 minutes and 30 seconds <3"
+
+    clock.now = 149
+    asyncio.run(cog.review.callback(cog, ctx, query=None))
+    assert len(messages.calls) == 1
+    assert ctx.sent[-1] == "slow down... try again in 1 second <3"
+
+    clock.now = 150
+    asyncio.run(cog.review.callback(cog, ctx, query=None))
+    assert len(messages.calls) == 2
+
+    # Another review waits 10 minutes, but other commands only wait 2.5.
+    clock.now = 300
+    asyncio.run(cog.review.callback(cog, ctx, query=None))
+    assert len(messages.calls) == 2
+    asyncio.run(cog.explain.callback(cog, ctx, question="hi"))
+    assert len(messages.calls) == 3
+
+
+def test_cooldown_is_per_person():
+    cog, messages = make_cog(response("ok"))
+    asyncio.run(cog.ask.callback(cog, FakeCtx(), question="hi"))
+    asyncio.run(cog.ask.callback(cog, FakeCtx(author=GARY), question="hi"))
+    assert len(messages.calls) == 2
+
+
 def ask_many(cog, ctx, name, times):
     for number in range(times):
         cog.limits["questions"].last_used.clear()  # Skips the cooldown.
@@ -570,7 +606,7 @@ def test_settle_has_its_own_limits():
     asyncio.run(cog.ask.callback(cog, ctx, question="still allowed?"))
 
     assert len(messages.calls) == 2
-    assert ctx.sent[1] == "slow down... try again in 2 minutes <3"
+    assert ctx.sent[1] == "slow down... try again in 2 minutes and 30 seconds <3"
 
 
 def test_settle_daily_limit_message():

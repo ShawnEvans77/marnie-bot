@@ -1,6 +1,6 @@
 '''Helpers for Marnie's AI commands that don't need Discord or the API.'''
 
-import datetime, re, time
+import datetime, math, re, time
 
 DISCORD_MESSAGE_LIMIT = 2000
 
@@ -55,13 +55,18 @@ class UsageLimits:
 
         return None
 
-    def seconds_left(self, user_id: int) -> int:
-        '''How many whole seconds are left on someone's cooldown.'''
+    def seconds_left(self, user_id: int, cooldown_seconds: float | None = None) -> int:
+        '''How many whole seconds are left on someone's cooldown, or 0 when it's over.
+
+        Pass cooldown_seconds to measure a different cooldown from the same last use.'''
+
+        if cooldown_seconds is None:
+            cooldown_seconds = self.cooldown_seconds
 
         last = self.last_used.get(user_id)
         if last is None:
             return 0
-        return max(1, int(self.cooldown_seconds - (self.clock() - last) + 0.999))
+        return max(0, math.ceil(cooldown_seconds - (self.clock() - last)))
 
     def use(self, user_id: int, command: str | None = None):
         '''Counts one question.'''
