@@ -433,11 +433,11 @@ def test_explain_has_its_own_limit_inside_the_shared_one():
     cog, messages = make_cog(response("ok"))
     ctx = FakeCtx()
 
-    ask_many(cog, ctx, "explain", 4)
-    assert len(messages.calls) == 3
-    assert ctx.sent[-1] == "you've used all 3 of your ``!explain`` uses for today lmao. you still have ``!ask`` tho 💕"
+    ask_many(cog, ctx, "explain", 6)
+    assert len(messages.calls) == 5
+    assert ctx.sent[-1] == "you've used all 5 of your ``!explain`` uses for today lmao. you still have ``!ask`` tho 💕"
 
-    ask_many(cog, ctx, "ask", 18)
+    ask_many(cog, ctx, "ask", 16)
     assert len(messages.calls) == 20
     assert ctx.sent[-1] == "you've used all 20 of your questions for today lmao. try again tomorrow 💕"
 
