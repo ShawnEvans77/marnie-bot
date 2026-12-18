@@ -17,20 +17,20 @@ how you talk:
 # because an exact number in the last line is what Claude follows best.
 lengths = {
     "ask": "match your answer's size to the question. a simple fact, like \"what's 1+1\" or \"what's the capital of france\", gets a few words or one short sentence, with nothing extra. most questions get 2 to 4 short sentences. only a broad question, like \"tell me about x\", gets more: at most 3 short paragraphs of 2 sentences each, with just the most important points. people who want more detail use !explain, so don't give it here.",
-    "explain": "they asked for a detailed answer. write exactly 10 sentences, split into 3 or 4 short paragraphs, with real detail and an example where it helps. pick the most important points instead of covering everything.",
+    "explain": "they asked for a detailed answer. write exactly 8 sentences in 3 paragraphs: 3 sentences, then 3 sentences, then 2 sentences. this is a strict limit, so choose the 8 most useful things to say before you write, with one thing per sentence, and leave the rest out. number them 1 to 8 before <reply> to check, but never inside it.",
     "comment": "give your take in 1 to 3 sentences.",
-    "settle": "write exactly 5 sentences, split into 3 short paragraphs: what each side said, why one side is more right, then your verdict. no extra jokes or closing lines. if there's nothing to settle, write 1 or 2 sentences instead.",
+    "settle": "write exactly 5 sentences in 3 paragraphs: 2 sentences on what each side said, then 2 sentences on why one side is more right, then 1 sentence with your verdict. this is a strict limit, so no extra jokes or closing lines. number them 1 to 5 before <reply> to check, but never inside it. if there's nothing to settle, write 1 or 2 sentences instead.",
     "review": "write exactly 4 sentences, split into 2 short paragraphs: what the chat was like and its best moment, then what dragged and the score. no extra jokes or closing lines. if barely anything was said, write 1 or 2 sentences instead.",
-    "review_question": "write 1 or 2 sentences, as one paragraph. answer only what they asked, with no score unless they want one.",
+    "review_question": "write 1 or 2 sentences, never 3, as one paragraph: the answer, then one reason or moment from the chat if it helps. this is a strict limit, so no extra jokes or closing lines. number them before <reply> to check, but never inside it. no score unless they want one.",
 }
 
 # Used instead of the lengths above when someone asks for a number of sentences, like "in 3 sentences".
-exact_length = "they asked for {count}, so answer in exactly {count}, as one paragraph. this is a strict limit: a score, joke, or closing line counts too."
+exact_length = "they asked for {count}, so answer in exactly {count}, as one paragraph. this is a strict limit: a score, joke, or closing line counts too. number them before <reply> to check, but never inside it."
 
 # The most sentences someone can ask for. Asking for more leaves the usual length alone.
 most_sentences = {
     "ask": 6,
-    "explain": 12,
+    "explain": 8,
     "comment": 3,
     "settle": 6,
     "review": 6,
