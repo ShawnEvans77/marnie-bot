@@ -42,9 +42,9 @@ limits = {
 shared_cooldown_seconds = 60
 
 # Commands with their own daily limit per person, on top of their group's. Each use still
-# counts toward the group, so 3 !explains leave 17 of someone's 20 questions.
+# counts toward the group, so 5 !explains leave 15 of someone's 20 questions.
 command_limits = {
-    "explain": 3,
+    "explain": 5,
 }
 
 # Longest question someone may ask, in characters.

@@ -11,7 +11,7 @@ class UsageLimits:
     '''Tracks a cooldown per person, a daily limit per person, and a daily limit for everyone together.
 
     A command can also have a smaller daily limit per person inside the shared one, given in
-    command_limits, like {"explain": 3}. Days reset at midnight UTC. Pass clock and today to control time in tests.'''
+    command_limits, like {"explain": 5}. Days reset at midnight UTC. Pass clock and today to control time in tests.'''
 
     def __init__(self, cooldown_seconds: float, daily_per_user: int, daily_total: int,
                  command_limits: dict[str, int] | None = None, clock=time.monotonic,
