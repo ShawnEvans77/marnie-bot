@@ -104,15 +104,42 @@ def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
     return pieces
 
 
-def chat_transcript(messages, prefix: str, max_characters: int, max_message_characters: int, people=None, min_people: int = 1) -> str | None:
+def reply_context(message, by_id: dict, max_characters: int) -> str:
+    '''Who a message replies to and what they said, like ` (replying to ash: "hi")`. Empty when it isn't a reply.
+
+    by_id holds the other messages in the chat, for when Discord didn't send the original along.
+    A deleted original has no author, so it is left out.'''
+
+    reference = getattr(message, "reference", None)
+    if reference is None:
+        return ""
+
+    original = reference.resolved
+    if original is None:
+        original = by_id.get(reference.message_id)
+    if getattr(original, "author", None) is None:
+        return ""
+
+    quote = " ".join(pings_to_names(original.content or "", getattr(original, "mentions", ())).split())
+    if len(quote) > max_characters:
+        quote = quote[:max_characters] + "..."
+
+    said = f': "{quote}"' if quote else ""
+    return f" (replying to {name_of(original.author)}{said})"
+
+
+def chat_transcript(messages, prefix: str, max_characters: int, max_message_characters: int, people=None, min_people: int = 1,
+                    max_quote_characters: int = 80) -> str | None:
     '''Builds the chat log !settle and !review send, oldest first, newest kept when it's too long.
 
     messages are discord.py messages, oldest first. Bots, commands, and empty messages are skipped.
     With people (a list of members), only their messages are kept, and each of them must have said something.
     Without people, everyone's messages are kept, and at least min_people people must have talked.
+    A Discord reply also shows who it answers and the start of that message.
     Returns None when there's nothing to send.'''
 
     allowed = None if people is None else {member.id for member in people}
+    by_id = {getattr(message, "id", None): message for message in messages}
     lines = []
     authors = set()
 
@@ -132,7 +159,7 @@ def chat_transcript(messages, prefix: str, max_characters: int, max_message_char
         if len(content) > max_message_characters:
             content = content[:max_message_characters] + "..."
 
-        lines.append(f"{name_of(author)}: {content}")
+        lines.append(f"{name_of(author)}{reply_context(message, by_id, max_quote_characters)}: {content}")
         authors.add(author.id)
 
     if len(authors) < min_people or (allowed is not None and authors != allowed):
@@ -184,6 +211,22 @@ def has_words(text: str | None) -> bool:
 
     words = re.findall(r"\w+", PING.sub(" ", text or "").lower())
     return any(word not in JOINERS for word in words)
+
+
+NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+
+SENTENCE_COUNT = re.compile(rf"\b(\d{{1,3}}|{'|'.join(NUMBER_WORDS)})[ -]sentences?\b", re.IGNORECASE)
+
+
+def sentences_asked_for(text: str | None) -> int | None:
+    '''The number of sentences someone asked for, like 3 for "answer in three sentences". None if they didn't.'''
+
+    found = SENTENCE_COUNT.findall(text or "")
+    if not found:
+        return None
+
+    number = found[-1].lower()
+    return int(number) if number.isdigit() else NUMBER_WORDS.index(number) + 1
 
 
 def pings_to_names(text: str, mentions) -> str:
