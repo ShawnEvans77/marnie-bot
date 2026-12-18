@@ -229,6 +229,20 @@ def sentences_asked_for(text: str | None) -> int | None:
     return int(number) if number.isdigit() else NUMBER_WORDS.index(number) + 1
 
 
+# Words that only ask for a short answer, like "be succinct and answer in 3 sentences please".
+LENGTH_WORDS = {
+    "a", "and", "answer", "be", "brief", "briefly", "concise", "exactly", "in", "it", "just", "keep", "make", "max",
+    "only", "please", "pls", "quick", "quickly", "review", "settle", "short", "succinct", "succint", "this", "with",
+}
+
+
+def only_asks_for_length(text: str | None) -> bool:
+    '''True when a command's text says how long the answer should be and nothing else.'''
+
+    words = re.findall(r"\w+", SENTENCE_COUNT.sub(" ", text or "").lower())
+    return bool((text or "").strip()) and all(word in LENGTH_WORDS for word in words)
+
+
 def pings_to_names(text: str, mentions) -> str:
     '''Swaps each ping for the person's name, so Claude doesn't see a bare id.'''
 

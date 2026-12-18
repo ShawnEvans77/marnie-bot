@@ -10,7 +10,7 @@ from src.constants.api import claude
 from src.constants.output import persona
 from src.utils.ask import (
     UsageLimits, chat_transcript, has_words, look_up_members, lowercase_outside_code, member_list, pinged_people,
-    sentences_asked_for,
+    only_asks_for_length, sentences_asked_for,
     pings_to_names, split_message, wait_text,
 )
 
@@ -195,10 +195,12 @@ def test_sentences_asked_for(text, count):
 
 
 def test_a_requested_length_replaces_the_usual_one():
-    for mode, usual in persona.lengths.items():
-        assert length_for(mode, None) == usual
-        assert length_for(mode, "in 0 sentences") == usual
-        assert length_for(mode, "in 40 sentences") == usual
+    assert length_for("review", None) == persona.lengths["review"]
+
+    for mode in persona.lengths:
+        usual = length_for(mode, "hi")
+        assert length_for(mode, "hi, in 0 sentences") == usual
+        assert length_for(mode, "hi, in 40 sentences") == usual
         assert "exactly 3 sentences" in length_for(mode, "in 3 sentences")
         assert "exactly 1 sentence," in length_for(mode, "in one sentence")
 
@@ -213,9 +215,44 @@ def test_every_ai_command_listens_to_a_requested_length(name, option):
 
     asyncio.run(getattr(cog, name).callback(cog, ctx, **{option: "is gary right? in 2 sentences"}))
 
-    system = messages.calls[0]["system"]
-    assert "exactly 2 sentences" in system
-    assert persona.lengths[name] not in system
+    prompt = messages.calls[0]["messages"][0]["content"]
+    assert prompt.endswith(length_for(name, "in 2 sentences"))
+    assert "exactly 2 sentences" in prompt
+    assert persona.lengths[name] not in prompt
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("in 2 sentences", True),
+    ("be succint and answer in three sentences please", True),
+    ("who was the funniest? in 2 sentences", False),
+    ("<@2> in 2 sentences", False),
+    ("", False),
+    (None, False),
+])
+def test_only_asks_for_length(text, expected):
+    assert only_asks_for_length(text) == expected
+
+
+def test_a_length_alone_is_not_a_question():
+    for name, usual in (("review", persona.review_instructions), ("settle", persona.settle_instructions)):
+        cog, messages = make_cog(response("ok"))
+        ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+        asyncio.run(getattr(cog, name).callback(cog, ctx, query="in 2 sentences"))
+
+        prompt = messages.calls[0]["messages"][0]["content"]
+        assert prompt.startswith(usual)
+        assert "exactly 2 sentences" in prompt
+
+
+def test_a_question_for_review_is_only_answered():
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    asyncio.run(cog.review.callback(cog, ctx, query="who was the funniest?"))
+
+    prompt = messages.calls[0]["messages"][0]["content"]
+    assert prompt.startswith("ash asked you something about the recent chat")
+    assert persona.review_instructions not in prompt
+    assert prompt.endswith(persona.lengths["review_question"])
 
 
 def test_chat_commands_explain_the_reply_quotes():
@@ -329,14 +366,14 @@ def test_ask_sends_marnies_answer_in_lowercase():
     call = messages.calls[0]
     assert call["model"] == claude.model
     assert call["fallbacks"] == "default"
-    assert persona.lengths["ask"] in call["system"]
-    assert persona.lengths["explain"] not in call["system"]
+    assert persona.lengths["ask"] in call["messages"][0]["content"]
+    assert persona.lengths["explain"] not in call["messages"][0]["content"]
 
 
 def test_explain_asks_for_more_detail():
     cog, messages = make_cog(response("ok"))
     asyncio.run(cog.explain.callback(cog, FakeCtx(), question="how do magnets work?"))
-    assert persona.lengths["explain"] in messages.calls[0]["system"]
+    assert persona.lengths["explain"] in messages.calls[0]["messages"][0]["content"]
 
 
 def test_cooldown_stops_a_second_question():
@@ -447,7 +484,7 @@ def test_settle_with_nobody_tagged_reads_everyone():
     assert "ash: fire beats grass\nbrock: rock beats fire" in prompt
     assert "beep" not in prompt
     assert "focus on" not in prompt
-    assert persona.lengths["settle"] in call["system"]
+    assert persona.lengths["settle"] in call["messages"][0]["content"]
     assert call["max_tokens"] == claude.max_tokens["settle"]
 
 
@@ -508,9 +545,9 @@ def test_review_reads_the_chat():
     assert ctx.sent == ["solid chat, 7/10"]
     call = messages.calls[0]
     prompt = call["messages"][0]["content"]
-    assert "quality" in prompt
+    assert "review the recent chat" in prompt
     assert "ash: good morning\nbrock: morning!" in prompt
-    assert persona.lengths["review"] in call["system"]
+    assert persona.lengths["review"] in call["messages"][0]["content"]
 
 
 def test_review_with_empty_chat_is_refunded():
@@ -551,7 +588,7 @@ def test_comment_on_a_replied_message():
     prompt = call["messages"][0]["content"]
     assert "gary: eevee is the best starter" in prompt
     assert "also said" not in prompt
-    assert persona.lengths["comment"] in call["system"]
+    assert persona.lengths["comment"] in call["messages"][0]["content"]
 
 
 def test_comment_passes_the_question_along():
@@ -851,7 +888,7 @@ def test_claude_knows_who_is_asking():
 def test_pings_become_names_in_questions_and_chat():
     cog, messages = make_cog(response("ok"))
     asyncio.run(cog.ask.callback(cog, FakeCtx(mentions=[GARY]), question="who is <@2>?"))
-    assert prompt_of(messages) == "who is @gary?"
+    assert prompt_of(messages).startswith("who is @gary?\n\n")
 
     chat = [SimpleNamespace(author=ASH, content="<@2> is wrong", mentions=[GARY])]
     assert chat_transcript(chat, "!", 8000, 400) == "ash: @gary is wrong"

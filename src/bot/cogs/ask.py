@@ -83,6 +83,9 @@ def length_for(mode: str, request: str | None) -> str:
     '''How long the answer should be. A shorter length the person asked for replaces the usual one,
     so Claude never sees two lengths that disagree.'''
 
+    if mode == "review" and request and not ask_utils.only_asks_for_length(request):
+        mode = "review_question"
+
     count = ask_utils.sentences_asked_for(request)
     if count is None or not 1 <= count <= persona.most_sentences[mode]:
         return persona.lengths[mode]
@@ -186,7 +189,7 @@ class Ask(commands.Cog):
             return
 
         pinged = ask_utils.pinged_people(query, ctx.message.mentions, ctx.me.id)
-        if ask_utils.has_words(query):
+        if ask_utils.has_words(query) and not ask_utils.only_asks_for_length(query):
             await self.settle_described(ctx, query, pinged)
             return
 
@@ -217,7 +220,7 @@ class Ask(commands.Cog):
             prompt += "\n\n" + persona.settle_focus.format(names=names)
         prompt += f"\n\n<chat>\n{transcript}\n</chat>"
 
-        await self.reply(ctx, prompt, "settle")
+        await self.reply(ctx, prompt, "settle", query)
 
     async def settle_described(self, ctx, query: str, pinged: list):
         '''Settles an argument described in words, or between people named without pinging them.
@@ -267,10 +270,11 @@ class Ask(commands.Cog):
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
-        prompt = persona.review_instructions
-        if query:
-            prompt += "\n\n" + persona.review_request.format(asker=ask_utils.name_of(ctx.author))
+        if query and not ask_utils.only_asks_for_length(query):
+            prompt = persona.review_question_instructions.format(asker=ask_utils.name_of(ctx.author))
             prompt += self.request_and_members(ctx, query)
+        else:
+            prompt = persona.review_instructions
         prompt += f"\n\n<chat>\n{transcript}\n</chat>"
         await self.reply(ctx, prompt, "review", query)
 
@@ -358,13 +362,13 @@ class Ask(commands.Cog):
         asker = persona.asker.format(
             name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id,
         )
-        system = [persona.personality, length_for(mode, request), persona.length_requests, persona.reply_format, asker]
+        system = [persona.personality, persona.length_requests, persona.reply_format, asker]
         options = {}
         if ctx.guild is not None:
             system.append(persona.lookup)
             options["tools"] = [LOOKUP_TOOL]
 
-        messages = [{"role": "user", "content": prompt}]
+        messages = [{"role": "user", "content": f"{prompt}\n\n{length_for(mode, request)}"}]
         lookups = 0
 
         while True:
