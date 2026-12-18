@@ -112,7 +112,7 @@ class Ask(commands.Cog):
         self.bot = bot
         self.client = client
         self.limits = {
-            group: ask_utils.UsageLimits(limit["cooldown_seconds"], limit["per_user"], limit["total"])
+            group: ask_utils.UsageLimits(limit["cooldown_seconds"], limit["per_user"], limit["total"], claude.command_limits)
             for group, limit in claude.limits.items()
         }
 
@@ -206,7 +206,7 @@ class Ask(commands.Cog):
             people=people, min_people=2,
         )
         if transcript is None:
-            self.limits_for("settle").refund(ctx.author.id)
+            self.limits_for("settle").refund(ctx.author.id, "settle")
             if people:
                 names = " and ".join(f"**{ask_utils.name_of(member)}**" for member in people)
                 await say(ctx, f"i don't see {names} both talking here recently... nothing to settle")
@@ -266,7 +266,7 @@ class Ask(commands.Cog):
             history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
         )
         if transcript is None:
-            self.limits_for("review").refund(ctx.author.id)
+            self.limits_for("review").refund(ctx.author.id, "review")
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
@@ -300,7 +300,7 @@ class Ask(commands.Cog):
         try:
             history = [message async for message in ctx.channel.history(limit=claude.history_limit, before=ctx.message)]
         except discord.Forbidden:
-            self.limits_for(mode).refund(ctx.author.id)
+            self.limits_for(mode).refund(ctx.author.id, mode)
             await say(ctx, "sorry, i'm not allowed to read this channel's message history...")
             return None
 
@@ -341,7 +341,7 @@ class Ask(commands.Cog):
 
         group = claude.groups[mode]
         limits = self.limits[group]
-        reason = limits.check(ctx.author.id)
+        reason = limits.check(ctx.author.id, mode)
 
         if reason == "total":
             await say(ctx, f"i've used up all of today's {group}... try again tomorrow <3")
@@ -349,11 +349,14 @@ class Ask(commands.Cog):
         if reason == "user":
             await say(ctx, f"you've used all {claude.limits[group]['per_user']} of your {group} for today lmao. try again tomorrow 💕")
             return False
+        if reason == "command":
+            await say(ctx, f"you've used all {claude.command_limits[mode]} of your ``{command.prefix}{mode}`` uses for today lmao. you still have ``{command.prefix}ask`` tho 💕")
+            return False
         if reason == "cooldown":
             await say(ctx, f"slow down... try again in {ask_utils.wait_text(limits.seconds_left(ctx.author.id))} <3")
             return False
 
-        limits.use(ctx.author.id)
+        limits.use(ctx.author.id, mode)
         return True
 
     async def answer(self, ctx, prompt: str, mode: str, request: str | None = None):
@@ -415,7 +418,7 @@ class Ask(commands.Cog):
             try:
                 response = await self.answer(ctx, prompt, mode, request)
             except Exception as error:
-                self.limits_for(mode).refund(ctx.author.id)
+                self.limits_for(mode).refund(ctx.author.id, mode)
                 log.exception("%s failed", mode)
                 await say(ctx, error_message(error))
                 return

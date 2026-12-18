@@ -45,8 +45,8 @@ pages = (
         "emoji": "💭",
         "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
         "commands": (
-            ("💬", "ask {question}", "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day, one every 30 seconds."),
-            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences."),
+            ("💬", "ask {question}", "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 10 questions a day, one every 30 seconds."),
+            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 10 sentences. you get 3 a day, and they count toward your 10 questions."),
             ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
             ("⚖️", "settle {argument}", "i read the last 100 messages and decide who's right, in about 5 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 5 a day, one every 2 minutes."),
             ("🧐", "review {focus}", "i read the last 100 messages and give the chat a quick review, with a score out of 10. ask something, like ``!review who was the funniest?``, and i'll just answer that. you get 3 a day, one every 10 minutes."),
