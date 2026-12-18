@@ -2,7 +2,7 @@
 
 The API key is read from ANTHROPIC_API_KEY in .env. These limits keep the bill small and predictable.'''
 
-model = "claude-opus-5-5"
+model = "claude-sonnet-5-5"
 
 # Thinking depth. "low" is plenty for chat and keeps each answer cheap.
 effort = "low"
@@ -21,8 +21,8 @@ max_tokens = {
 # cooldown per person, daily limit per person, and daily limit for the whole bot.
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
-# about twice as much as a question (about 2 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $2, plus a little for member lookups.
+# about twice as much as a question (about 1 cent) and get smaller limits.
+# Worst case for a whole day, with every limit used up: about $1, plus a little for member lookups.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -32,17 +32,17 @@ groups = {
 }
 
 limits = {
-    "questions": {"cooldown_seconds": 150, "per_user": 10, "total": 100},
-    "settles": {"cooldown_seconds": 150, "per_user": 5, "total": 20},
+    "questions": {"cooldown_seconds": 60, "per_user": 20, "total": 100},
+    "settles": {"cooldown_seconds": 60, "per_user": 5, "total": 20},
     "reviews": {"cooldown_seconds": 600, "per_user": 3, "total": 10},
 }
 
 # After any AI command, a person waits this long before using any other one.
 # A group's own cooldown above can be longer, like !review's 10 minutes between reviews.
-shared_cooldown_seconds = 150
+shared_cooldown_seconds = 60
 
 # Commands with their own daily limit per person, on top of their group's. Each use still
-# counts toward the group, so 3 !explains leave 7 of someone's 10 questions.
+# counts toward the group, so 3 !explains leave 17 of someone's 20 questions.
 command_limits = {
     "explain": 3,
 }
