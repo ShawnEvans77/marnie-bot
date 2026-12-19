@@ -408,10 +408,7 @@ def test_any_ai_command_starts_the_cooldown_for_all_of_them():
     asyncio.run(cog.review.callback(cog, ctx, query=None))
     assert len(messages.calls) == 2
 
-    # Another review waits 10 minutes, but other commands only wait 1.
     clock.now = 120
-    asyncio.run(cog.review.callback(cog, ctx, query=None))
-    assert len(messages.calls) == 2
     asyncio.run(cog.explain.callback(cog, ctx, question="hi"))
     assert len(messages.calls) == 3
 
@@ -653,7 +650,7 @@ def test_review_with_empty_chat_is_refunded():
     assert cog.limits["reviews"].check(ASH.id) is None
 
 
-def test_review_cooldown_is_ten_minutes():
+def test_review_cooldown_is_one_minute():
     cog, messages = make_cog(response("ok"))
     ctx = FakeCtx(history=[message(GARY, "hi")])
 
@@ -661,7 +658,7 @@ def test_review_cooldown_is_ten_minutes():
     asyncio.run(cog.review.callback(cog, ctx))
 
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 10 minutes <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
 
 
 def reply_to(original):

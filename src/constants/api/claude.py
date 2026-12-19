@@ -34,11 +34,11 @@ groups = {
 limits = {
     "questions": {"cooldown_seconds": 60, "per_user": 20, "total": 100},
     "settles": {"cooldown_seconds": 60, "per_user": 5, "total": 20},
-    "reviews": {"cooldown_seconds": 600, "per_user": 3, "total": 10},
+    "reviews": {"cooldown_seconds": 60, "per_user": 3, "total": 10},
 }
 
 # After any AI command, a person waits this long before using any other one.
-# A group's own cooldown above can be longer, like !review's 10 minutes between reviews.
+# A group's own cooldown above can be longer, which makes repeats of that group wait more.
 shared_cooldown_seconds = 60
 
 # Commands with their own daily limit per person, on top of their group's. Each use still
