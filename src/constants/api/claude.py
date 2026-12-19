@@ -2,7 +2,7 @@
 
 The API key is read from ANTHROPIC_API_KEY in .env. These limits keep the bill small and predictable.'''
 
-model = "claude-sonnet-5-5"
+model = "claude-opus-5-5"
 
 # Thinking depth. "low" is plenty for chat and keeps each answer cheap.
 effort = "low"
@@ -21,8 +21,8 @@ max_tokens = {
 # cooldown per person, daily limit per person, and daily limit for the whole bot.
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
-# about twice as much as a question (about 1 cent) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $1, plus a little for member lookups.
+# about twice as much as a question (about 2 cents) and get smaller limits.
+# Worst case for a whole day, with every limit used up: about $2, plus a little for member lookups.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -64,5 +64,5 @@ history_max_message_characters = 400
 member_list_max = 100
 
 # In a server, every AI command may look up members (usernames, nicknames, ids) when it
-# needs to know who someone is. Each lookup is one more request, usually under a cent.
+# needs to know who someone is. Each lookup is one more request, usually about a cent.
 max_lookups = 2

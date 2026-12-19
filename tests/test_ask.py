@@ -598,15 +598,22 @@ def test_settle_with_one_person_talking_is_refunded():
 
 def test_settle_has_its_own_limits():
     cog, messages = make_cog(response("ok"))
+    clock = Clock()
+    for limits in cog.limits.values():
+        limits.clock = clock
     history = [message(ASH, "a"), message(GARY, "b")]
     ctx = FakeCtx(history=history)
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
-    asyncio.run(cog.ask.callback(cog, ctx, question="still allowed?"))
+    assert len(messages.calls) == 1
+    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
 
+    # Using up the day's settles still leaves questions, once the shared cooldown is over.
+    cog.limits["settles"].user_counts[ASH.id] = claude.limits["settles"]["per_user"]
+    clock.now = claude.shared_cooldown_seconds
+    asyncio.run(cog.ask.callback(cog, ctx, question="still allowed?"))
     assert len(messages.calls) == 2
-    assert ctx.sent[1] == "slow down... try again in 1 minute <3"
 
 
 def test_settle_daily_limit_message():
