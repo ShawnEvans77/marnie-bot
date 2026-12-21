@@ -8,27 +8,42 @@ I try to keep her online as much as I can!
 
 ## Installation
 
-Feel free to install her [at this link if you want her in one of your servers!](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
+**The easiest way is her website: [marnie-bot.onrender.com](https://marnie-bot.onrender.com).** Press **Add to Discord**, pick your server, and you're done. You can also see if she's online and look through all of her commands there.
+
+[<img src="docs/website.webp" alt="Marnie's website, with an Add to Discord button and a card showing that she's online" width="800">](https://marnie-bot.onrender.com)
+
+If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
 <img src="https://i.imgur.com/iTYDXwZ.png"></img>
 
-If you desire to self-host and customize her to your liking, do these Docker commands:
+### Hosting her yourself
+
+If you desire to self-host and customize her to your liking, first get the code:
+
+```
+git clone https://github.com/ShawnEvans77/marnie-bot.git
+cd marnie-bot
+```
+
+Next, make a bot in the [Discord Developer Portal](https://discord.com/developers/applications) and turn on its Server Members and Message Content intents. Put its token in a file named .env:
+
+```
+DISCORD_ENV=your-discord-bot-token
+```
+
+.env is obviously .gitignore'd by default. Do not commit your API tokens to GitHub!
+
+Then run her with Docker:
 
 ```
 docker build -t marnie .
-```
-
-```
-docker run -p 8080:8080 marnie
+docker run --env-file .env -p 8080:8080 marnie
 ```
 
 If you would prefer not to use Docker, you may do:
 
 ```
 pip install -r requirements.txt
-```
-
-```
 py -m app.main
 ```
 
@@ -37,8 +52,6 @@ If you would like to run the program's tests, do:
 ```
 pytest
 ```
-
-.env is obviously .gitignore'd by default. Do not commit your API tokens to GitHub! If you want to use her locally, you would need to create .env and put your API Token in there. 
 
 ### AI answers (!ask, !explain, !comment, !settle, !review)
 
@@ -146,7 +159,7 @@ Thanks for using the Marnie REPL! <3
 
 ## Web app
 
-Marnie has a website: a home page with her invite link and commands, and a live dashboard that shows whether she's online. It has two parts:
+Marnie has a [website](https://marnie-bot.onrender.com): a home page with her invite link and commands, and a live dashboard that shows whether she's online. It has two parts:
 
 * **A Flask API** in [src/servers/web_server.py](src/servers/web_server.py). It runs in its own thread inside the bot's process and only reads what the bot already has in memory. It never calls Discord, and it returns totals, never the names of servers or people.
 * **A React site** in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep.
@@ -178,8 +191,8 @@ py -m scripts.build_web_data
 
 ### Hosting it
 
-1. **The site, on Vercel (free).** Import this repository, set the Root Directory to `web`, and add `VITE_BOT_APIS`, a comma separated list of `name=url` pairs with one for each copy of the bot. The first one is checked by default. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com,marnie-bot-1=https://...`. It is read when the site is built, so redeploy after changing it.
-2. **The bot, on Render.** Add `WEB_ORIGINS` with the site's address, like `https://your-site.vercel.app`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
+1. **The site, as a Static Site on Render (free).** Pick this repository, set the Root Directory to `web`, the Build Command to `npm ci && npm run build`, and the Publish Directory to `dist`. Then add `VITE_BOT_APIS`, a comma separated list of `name=url` pairs with one for each copy of the bot. The first one is checked by default. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com,marnie-bot-1=https://...`. It is read when the site is built, so redeploy after changing it.
+2. **The bot, as a Web Service on Render.** Add `WEB_ORIGINS` with the site's address, like `https://marnie-bot.onrender.com`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
 3. **An uptime monitor, like UptimeRobot.** Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
 
 To make Render use the health check too, open the service's Settings and set Health Check Path to `/health`. Know what that does first: Render [stops sending traffic](https://render.com/docs/health-checks) to a service that fails for 15 seconds and restarts it after 60. A restart can fix a stuck bot, but if Discord is rate limiting the server, Marnie will keep restarting and logging in again, and the website will say she didn't answer instead of explaining why. Leaving Render's path on `/` and only pointing the uptime monitor at `/health` avoids both.

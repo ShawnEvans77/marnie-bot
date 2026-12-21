@@ -58,7 +58,7 @@ export function CodeBlock({ code, label }: { code: string; label: string }) {
   const { copied, copy } = useCopy()
   return (
     <div className="flex items-start gap-2 rounded-xl bg-jacket-raised py-2 pr-2 pl-4">
-      <pre tabIndex={0} aria-label={label} className="min-w-0 flex-1 overflow-x-auto py-2.5 font-mono text-[0.95rem] leading-relaxed text-white"><code>{code}</code></pre>
+      <pre className="min-w-0 flex-1 whitespace-pre-wrap wrap-break-word py-2.5 font-mono text-[0.95rem] leading-relaxed text-white"><code>{code}</code></pre>
       <button
         type="button"
         onClick={() => copy(code)}

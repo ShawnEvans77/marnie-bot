@@ -1,3 +1,5 @@
+# Keys are passed in when she runs, never baked into the image.
+.env
 # The website is hosted separately, so the bot's image doesn't need it.
 web
 .git
@@ -5,3 +7,4 @@ web
 .pytest_cache
 **/__pycache__
 discord.log
+docs

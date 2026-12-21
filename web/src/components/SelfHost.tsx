@@ -3,7 +3,7 @@ import { art, links } from '../lib/links'
 import { CodeBlock } from './Copy'
 
 const ways = {
-  Docker: 'docker build -t marnie .\ndocker run -p 8080:8080 marnie',
+  Docker: 'docker build -t marnie .\ndocker run --env-file .env -p 8080:8080 marnie',
   Python: 'pip install -r requirements.txt\npy -m app.main',
 }
 
