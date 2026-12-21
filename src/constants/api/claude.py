@@ -33,7 +33,7 @@ groups = {
 
 limits = {
     "questions": {"cooldown_seconds": 60, "per_user": 20, "total": 100},
-    "settles": {"cooldown_seconds": 60, "per_user": 5, "total": 20},
+    "settles": {"cooldown_seconds": 60, "per_user": 3, "total": 20},
     "reviews": {"cooldown_seconds": 60, "per_user": 3, "total": 10},
 }
 
@@ -42,9 +42,9 @@ limits = {
 shared_cooldown_seconds = 60
 
 # Commands with their own daily limit per person, on top of their group's. Each use still
-# counts toward the group, so 5 !explains leave 15 of someone's 20 questions.
+# counts toward the group, so 3 !explains leave 17 of someone's 20 questions.
 command_limits = {
-    "explain": 5,
+    "explain": 3,
 }
 
 # Longest question someone may ask, in characters.

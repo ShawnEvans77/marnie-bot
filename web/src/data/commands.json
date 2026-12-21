@@ -195,7 +195,7 @@
         {
           "name": "explain",
           "arguments": "{question}",
-          "description": "like ``!ask``, but i go into more detail, about 8 sentences. you get 5 a day, and they count toward your 20 questions.",
+          "description": "like ``!ask``, but i go into more detail, about 8 sentences. you get 3 a day, and they count toward your 20 questions.",
           "examples": [
             "!explain how do z-moves work?"
           ]
@@ -211,7 +211,7 @@
         {
           "name": "settle",
           "arguments": "{argument}",
-          "description": "i read the last 100 messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 5 a day.",
+          "description": "i read the last 100 messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 3 a day.",
           "examples": [
             "!settle ash says gary cheated, is he right?",
             "!settle am i right or was ash right?"
