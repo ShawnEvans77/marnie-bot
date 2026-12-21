@@ -2,7 +2,7 @@
 
 The API key is read from ANTHROPIC_API_KEY in .env. These limits keep the bill small and predictable.'''
 
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 
 # Thinking depth. "low" is plenty for chat and keeps each answer cheap.
 effort = "low"

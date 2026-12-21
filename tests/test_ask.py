@@ -480,6 +480,17 @@ def test_failed_call_is_refunded():
     assert is_reply(ctx.options[0])
 
 
+def test_malformed_lookup_is_refunded_and_never_sent():
+    cog, messages = make_cog(response("<reply>ash is", stop_reason="schema_enforcement_failed"))
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="who is ash?"))
+
+    assert len(messages.calls) == 1
+    assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
+    assert cog.limits["questions"].check(ASH.id) is None
+
+
 def is_reply(options) -> bool:
     '''True when a message was sent as a reply to the command that pings only its author.'''
 

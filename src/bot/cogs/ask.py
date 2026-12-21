@@ -394,6 +394,11 @@ class Ask(commands.Cog):
                 fallbacks="default",
                 **options,
             )
+            # A lookup that came out malformed. The rest of the response can be cut off, so none of it
+            # is used. Raising here gives the person their use back.
+            if response.stop_reason == "schema_enforcement_failed":
+                raise RuntimeError("Claude's member lookup didn't match its schema")
+
             if response.stop_reason != "tool_use" or lookups == claude.max_lookups:
                 return response
 
