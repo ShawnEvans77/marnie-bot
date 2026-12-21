@@ -10,6 +10,7 @@ export const art = {
   card: { src: '/art/marnie-card.webp', width: 832, height: 1560 },
   pink: { src: '/art/hot-pink.webp', width: 832, height: 1200 },
   teamYell: { src: '/art/team-yell.webp', width: 1000, height: 1419 },
+  duskBall: { src: '/art/dusk-ball.webp', width: 900, height: 1580 },
   smile: { src: '/art/smile.webp', width: 800, height: 936 },
   sky: { src: '/art/blue-sky.webp', width: 2000, height: 1125 },
   skySmall: { src: '/art/blue-sky-small.webp', width: 1100, height: 619 },

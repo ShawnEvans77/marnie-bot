@@ -2,31 +2,37 @@
   {
     "name": "morpeko",
     "dt": "--------------------------------------------------\n**Morpeko-Full-Belly** - **Dex #**: 877 | **Type:** _Electric_/_Dark_ | **Weight:** 3.00 kg\n**HP**: 58 | **ATK**: 95 | **DEF**: 58 | **SP. ATK**: 70 | **SP. DEF**: 58 | **SPEED**: 97 | **BST**: 436\n**Ab. 1**: Hunger Switch\n--------------------------------------------------",
-    "weak": "Morpeko-Full-Belly - (Electric/Dark):\n**Weaknesses:** Bug, Fairy, Fighting, Ground\n**Resistances:** Dark, Electric, Flying, Ghost, Steel\n**Immunities:** Psychic"
+    "weak": "Morpeko-Full-Belly - (Electric/Dark):\n**Weaknesses:** Bug, Fairy, Fighting, Ground\n**Resistances:** Dark, Electric, Flying, Ghost, Steel\n**Immunities:** Psychic",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/877.png"
   },
   {
     "name": "grimmsnarl",
     "dt": "--------------------------------------------------\n**Grimmsnarl** - **Dex #**: 861 | **Type:** _Dark_/_Fairy_ | **Weight:** 61.00 kg\n**HP**: 95 | **ATK**: 120 | **DEF**: 65 | **SP. ATK**: 95 | **SP. DEF**: 75 | **SPEED**: 60 | **BST**: 510\n**Ab. 1**: Prankster | **Ab. 2**: Frisk | **HA**: Pickpocket\n--------------------------------------------------",
-    "weak": "Grimmsnarl - (Dark/Fairy):\n**Weaknesses:** Fairy, Poison, Steel\n**Resistances:** **Dark**, Ghost\n**Immunities:** Dragon, Psychic"
+    "weak": "Grimmsnarl - (Dark/Fairy):\n**Weaknesses:** Fairy, Poison, Steel\n**Resistances:** **Dark**, Ghost\n**Immunities:** Dragon, Psychic",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/861.png"
   },
   {
     "name": "obstagoon",
     "dt": "--------------------------------------------------\n**Obstagoon** - **Dex #**: 862 | **Type:** _Dark_/_Normal_ | **Weight:** 46.00 kg\n**HP**: 93 | **ATK**: 90 | **DEF**: 101 | **SP. ATK**: 60 | **SP. DEF**: 81 | **SPEED**: 95 | **BST**: 520\n**Ab. 1**: Reckless | **Ab. 2**: Guts | **HA**: Defiant\n--------------------------------------------------",
-    "weak": "Obstagoon - (Dark/Normal):\n**Weaknesses:** Bug, Fairy, **Fighting**\n**Resistances:** Dark\n**Immunities:** Ghost, Psychic"
+    "weak": "Obstagoon - (Dark/Normal):\n**Weaknesses:** Bug, Fairy, **Fighting**\n**Resistances:** Dark\n**Immunities:** Ghost, Psychic",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/862.png"
   },
   {
     "name": "toxicroak",
     "dt": "--------------------------------------------------\n**Toxicroak** - **Dex #**: 454 | **Type:** _Poison_/_Fighting_ | **Weight:** 44.40 kg\n**HP**: 83 | **ATK**: 106 | **DEF**: 65 | **SP. ATK**: 86 | **SP. DEF**: 65 | **SPEED**: 85 | **BST**: 490\n**Ab. 1**: Anticipation | **Ab. 2**: Dry Skin | **HA**: Poison Touch\n--------------------------------------------------",
-    "weak": "Toxicroak - (Poison/Fighting):\n**Weaknesses:** Flying, Ground, **Psychic**\n**Resistances:** **Bug**, Dark, Fighting, Grass, Poison, Rock\n**Immunities:** None"
+    "weak": "Toxicroak - (Poison/Fighting):\n**Weaknesses:** Flying, Ground, **Psychic**\n**Resistances:** **Bug**, Dark, Fighting, Grass, Poison, Rock\n**Immunities:** None",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/454.png"
   },
   {
     "name": "scrafty",
     "dt": "--------------------------------------------------\n**Scrafty** - **Dex #**: 560 | **Type:** _Dark_/_Fighting_ | **Weight:** 30.00 kg\n**HP**: 65 | **ATK**: 90 | **DEF**: 115 | **SP. ATK**: 45 | **SP. DEF**: 115 | **SPEED**: 58 | **BST**: 488\n**Ab. 1**: Shed Skin | **Ab. 2**: Moxie | **HA**: Intimidate\n--------------------------------------------------",
-    "weak": "Scrafty - (Dark/Fighting):\n**Weaknesses:** **Fairy**, Fighting, Flying\n**Resistances:** **Dark**, Ghost, Rock\n**Immunities:** Psychic"
+    "weak": "Scrafty - (Dark/Fighting):\n**Weaknesses:** **Fairy**, Fighting, Flying\n**Resistances:** **Dark**, Ghost, Rock\n**Immunities:** Psychic",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/560.png"
   },
   {
     "name": "liepard",
     "dt": "--------------------------------------------------\n**Liepard** - **Dex #**: 510 | **Type:** _Dark_ | **Weight:** 37.50 kg\n**HP**: 64 | **ATK**: 88 | **DEF**: 50 | **SP. ATK**: 88 | **SP. DEF**: 50 | **SPEED**: 106 | **BST**: 446\n**Ab. 1**: Limber | **Ab. 2**: Unburden | **HA**: Prankster\n--------------------------------------------------",
-    "weak": "Liepard - (Dark):\n**Weaknesses:** Bug, Fairy, Fighting\n**Resistances:** Dark, Ghost\n**Immunities:** Psychic"
+    "weak": "Liepard - (Dark):\n**Weaknesses:** Bug, Fairy, Fighting\n**Resistances:** Dark, Ghost\n**Immunities:** Psychic",
+    "shiny": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/510.png"
   }
 ]

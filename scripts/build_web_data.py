@@ -24,7 +24,8 @@ def write(name: str, data):
 def main():
     write("commands.json", command_list(command.prefix))
     write("replies.json", [
-        {"name": name, "dt": get_objs.fetcher.dt(name), "weak": get_objs.weaker.weak(name)}
+        {"name": name, "dt": get_objs.fetcher.dt(name), "weak": get_objs.weaker.weak(name),
+         "shiny": get_objs.fetcher.sprite(name, True)[0]}
         for name in team
     ])
 

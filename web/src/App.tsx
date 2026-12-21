@@ -2,6 +2,7 @@ import { About, Footer } from './components/About'
 import { Avatar } from './components/Avatar'
 import { Commands } from './components/Commands'
 import { Hem } from './components/Hem'
+import { HowItWorks } from './components/HowItWorks'
 import { LeagueCard } from './components/LeagueCard'
 import { SelfHost } from './components/SelfHost'
 import { StatusPanel } from './components/StatusPanel'
@@ -62,6 +63,7 @@ export default function App() {
           <Commands bot={selected} awake={moodOf(report) === 'online'} />
           <SelfHost />
           <About />
+          <HowItWorks />
         </div>
       </main>
       <Footer />

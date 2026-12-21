@@ -19,6 +19,21 @@
   --color-full: #f6d263;
   --color-hangry: #54408a;
 
+  /* Discord's own dark theme, for the demo window. */
+  --color-discord-frame: #121214;
+  --color-discord-chat: #1a1a1e;
+  --color-discord-raised: #222327;
+  --color-discord-panel: #202024;
+  --color-discord-line: #94949c1f;
+  --color-discord-hover: #94949c14;
+  --color-discord-selected: #9696a033;
+  --color-discord-strong: #fbfbfb;
+  --color-discord-text: #efeff1;
+  --color-discord-subtle: #abacb2;
+  --color-discord-muted: #96979e;
+  --color-discord-blurple: #5865f2;
+
+  --font-discord: 'gg sans', 'Noto Sans Variable', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-display: 'RocknRoll One', 'Atkinson Hyperlegible Next Variable', sans-serif;
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
