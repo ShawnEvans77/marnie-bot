@@ -1,0 +1,231 @@
+{
+  "prefix": "!",
+  "groups": [
+    {
+      "title": "pokemon commands",
+      "blurb": "everything i know about pokemon!",
+      "commands": [
+        {
+          "name": "dt",
+          "arguments": "{query}",
+          "description": "info on a pokemon, ability, item, or move. you can look pokemon up by name or dex number, like ``!dt morpeko`` or ``!dt 877``.",
+          "examples": [
+            "!dt morpeko",
+            "!dt 877"
+          ]
+        },
+        {
+          "name": "dex",
+          "arguments": "{query}",
+          "description": "like ``!dt``, but with more detail: official art, stat bars, type matchups, the dex entry, breeding info, and the evolution line. works on pokemon, abilities, items, and moves, like ``!dex morpeko``.",
+          "examples": [
+            "!dex morpeko"
+          ]
+        },
+        {
+          "name": "weak",
+          "arguments": "{type or pokemon}",
+          "description": "weaknesses, resistances, and immunities of a type or a pokemon. for two types, split them with a slash or a comma, like ``!weak fire/water``.",
+          "examples": [
+            "!weak fire/water"
+          ]
+        },
+        {
+          "name": "learn",
+          "arguments": "{gen}, {pokemon}, {moves...}",
+          "description": "can a pokemon learn these moves, and how? just like showdown's ``/learn``. the gen is optional and means gen 9 if you leave it out, like ``!learn pikachu, surf`` or ``!learn gen4, pikachu, surf, volt tackle``.",
+          "examples": [
+            "!learn pikachu, surf",
+            "!learn gen4, pikachu, surf, volt tackle"
+          ]
+        },
+        {
+          "name": "ds",
+          "arguments": "{terms...}",
+          "description": "search for pokemon, just like showdown's ``/dexsearch``. split terms with commas, and i'll find pokemon that fit them all. search by type, tier, color, move, ability, gen, resists, weak, recovery, zrecovery, priority, stats, weight, height, egg group, pivot, or restricted. ``!`` means not, ``|`` means or, like ``!ds fire, ou``, ``!ds water, spe > 100``, or ``!ds !fire, roost | recover``. big lists get cut short, so add ``all`` and i'll dm you every result!",
+          "examples": [
+            "!ds fire, ou",
+            "!ds water, spe > 100",
+            "!ds !fire, roost | recover"
+          ]
+        },
+        {
+          "name": "randmon",
+          "arguments": "",
+          "description": "info on a random pokemon.",
+          "examples": [
+            "!randmon"
+          ]
+        },
+        {
+          "name": "sprite",
+          "arguments": "{pokemon}",
+          "description": "a pokemon's sprite, by name or dex number.",
+          "examples": [
+            "!sprite snom"
+          ]
+        },
+        {
+          "name": "shiny",
+          "arguments": "{pokemon}",
+          "description": "a pokemon's shiny sprite, by name or dex number.",
+          "examples": [
+            "!shiny grimmsnarl"
+          ]
+        },
+        {
+          "name": "art",
+          "arguments": "{pokemon}",
+          "description": "a pokemon's big official artwork, by name or dex number.",
+          "examples": [
+            "!art morpeko"
+          ]
+        },
+        {
+          "name": "randsprite",
+          "arguments": "",
+          "description": "a random pokemon's sprite.",
+          "examples": [
+            "!randsprite"
+          ]
+        },
+        {
+          "name": "randart",
+          "arguments": "",
+          "description": "a random pokemon's official artwork.",
+          "examples": [
+            "!randart"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "fun & server commands",
+      "blurb": "games, chat stats, and server stuff!",
+      "commands": [
+        {
+          "name": "wtp",
+          "arguments": "",
+          "description": "who's that pokemon! i show a silhouette, and the first person to type its name within 30 seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian.",
+          "examples": [
+            "!wtp"
+          ]
+        },
+        {
+          "name": "pick",
+          "arguments": "{options...}",
+          "description": "i pick one option at random. split them with commas, like ``!pick socks, shoes``.",
+          "examples": [
+            "!pick socks, shoes"
+          ]
+        },
+        {
+          "name": "wc",
+          "arguments": "{user}",
+          "description": "a word cloud from up to 10000 recent messages in this channel. add a username or nickname to see just that person's words.",
+          "examples": [
+            "!wc",
+            "!wc ash"
+          ]
+        },
+        {
+          "name": "top",
+          "arguments": "",
+          "description": "the top 3 chatters in this channel, out of up to 10000 recent messages. bots, commands, and people who left don't count.",
+          "examples": [
+            "!top"
+          ]
+        },
+        {
+          "name": "muted",
+          "arguments": "",
+          "description": "everyone who is timed out, and for how much longer.",
+          "examples": [
+            "!muted"
+          ]
+        },
+        {
+          "name": "mutecount",
+          "arguments": "{user}",
+          "description": "how many times someone was muted since i last woke up. with no name it's you, with a username or nickname it's them.",
+          "examples": [
+            "!mutecount",
+            "!mutecount gary"
+          ]
+        },
+        {
+          "name": "topmute",
+          "arguments": "",
+          "description": "the top 3 most muted people since i last woke up.",
+          "examples": [
+            "!topmute"
+          ]
+        },
+        {
+          "name": "uptime",
+          "arguments": "",
+          "description": "how long i've been online, and when i was last turned on.",
+          "examples": [
+            "!uptime"
+          ]
+        },
+        {
+          "name": "id",
+          "arguments": "{user}",
+          "description": "a discord id. with no name it's yours, with a username or nickname it's theirs.",
+          "examples": [
+            "!id",
+            "!id ash"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "ask marnie",
+      "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
+      "commands": [
+        {
+          "name": "ask",
+          "arguments": "{question}",
+          "description": "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day. after any command on this page, wait a minute before the next one.",
+          "examples": [
+            "!ask why is the sky blue?"
+          ]
+        },
+        {
+          "name": "explain",
+          "arguments": "{question}",
+          "description": "like ``!ask``, but i go into more detail, about 8 sentences. you get 5 a day, and they count toward your 20 questions.",
+          "examples": [
+            "!explain how do z-moves work?"
+          ]
+        },
+        {
+          "name": "comment",
+          "arguments": "",
+          "description": "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits.",
+          "examples": [
+            "!comment is this true?"
+          ]
+        },
+        {
+          "name": "settle",
+          "arguments": "{argument}",
+          "description": "i read the last 100 messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 5 a day.",
+          "examples": [
+            "!settle ash says gary cheated, is he right?",
+            "!settle am i right or was ash right?"
+          ]
+        },
+        {
+          "name": "review",
+          "arguments": "{focus}",
+          "description": "i read the last 100 messages and give the chat a quick review in about 3 sentences, with a score out of 10. ask something, like ``!review who was the funniest?``, and i'll just answer that. you get 3 a day.",
+          "examples": [
+            "!review who was the funniest?"
+          ]
+        }
+      ]
+    }
+  ]
+}

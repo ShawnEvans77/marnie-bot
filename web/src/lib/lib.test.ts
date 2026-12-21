@@ -1,0 +1,69 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchStatus, isStatus, moodOf, parseBots } from './bots'
+import { savedCommands, search } from './commands'
+import { duration } from './format'
+
+const bot = { name: 'a', url: 'https://a.example' }
+const online = { state: 'online', guild_count: 1 }
+const json = (body: unknown) => new Response(JSON.stringify(body))
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('parseBots', () => {
+  it('reads pairs and drops broken ones', () => {
+    expect(parseBots(' a=https://a.example/ , nope, =https://x.example, b=ftp://b, c=http://localhost:8080')).toEqual([
+      bot,
+      { name: 'c', url: 'http://localhost:8080' },
+    ])
+    expect(parseBots(undefined)).toEqual([])
+  })
+})
+
+describe('fetchStatus', () => {
+  it('keeps asking through network errors and Render’s HTML until she answers', async () => {
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('failed'))
+      .mockResolvedValueOnce(new Response('<html>'))
+      .mockResolvedValueOnce(new Response('', { status: 502 }))
+      .mockResolvedValueOnce(json(online))
+    vi.stubGlobal('fetch', fetch)
+    expect(await fetchStatus(bot, new AbortController().signal, 1000, 1)).toEqual(online)
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('gives up when patience runs out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed')))
+    expect(await fetchStatus(bot, new AbortController().signal, 30, 5)).toBeNull()
+  })
+
+  it('stops when it is called off', async () => {
+    const controller = new AbortController()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed')))
+    const asking = fetchStatus(bot, controller.signal, 60_000, 30_000)
+    setTimeout(() => controller.abort(), 5)
+    await expect(asking).rejects.toHaveProperty('name', 'AbortError')
+  })
+})
+
+it('only trusts bodies with a known state', () => {
+  expect(isStatus(online)).toBe(true)
+  expect(isStatus({ state: 'dancing' })).toBe(false)
+  expect(isStatus(null)).toBe(false)
+})
+
+it('uses her own state once she has answered', () => {
+  expect(moodOf({ phase: 'waking' })).toBe('waking')
+  expect(moodOf({ phase: 'answered', status: { ...online, state: 'unreachable' } as never })).toBe('unreachable')
+})
+
+it('formats durations with two units', () => {
+  expect([0, 59, 60, 3661, 93784, 86400].map(duration)).toEqual(['0s', '59s', '1m', '1h 1m', '1d 2h', '1d'])
+})
+
+it('searches names and descriptions', () => {
+  const names = (query: string) => search(savedCommands.groups, query).flatMap((group) => group.commands.map((command) => command.name))
+  expect(names('!dex')).toContain('dex')
+  expect(names('silhouette')).toEqual(['wtp'])
+  expect(names('zzz')).toEqual([])
+  expect(names('  ')).toHaveLength(25)
+})

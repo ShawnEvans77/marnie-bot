@@ -19,7 +19,7 @@ docker build -t marnie .
 ```
 
 ```
-docker run marnie
+docker run -p 8080:8080 marnie
 ```
 
 If you would prefer not to use Docker, you may do:
@@ -143,6 +143,48 @@ Dragonair - (Dragon):
 Thanks for using the Marnie REPL! <3
 ************************************************************************
 ```
+
+## Web app
+
+Marnie has a website: a home page with her invite link and commands, and a live dashboard that shows whether she's online. It has two parts:
+
+* **A Flask API** in [src/servers/web_server.py](src/servers/web_server.py). It runs in its own thread inside the bot's process and only reads what the bot already has in memory. It never calls Discord, and it returns totals, never the names of servers or people.
+* **A React site** in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep.
+
+| Route | What it returns |
+| --- | --- |
+| `/health` | 200 when the bot is connected to Discord, 503 when she isn't. |
+| `/api/status` | Her state, ping, uptime, version, and server, member and command totals. |
+| `/api/commands` | Her command list, read from the same text as `!help`. |
+
+Her state is `online`, `starting`, or `unreachable`. Unreachable means the server is running, but Discord won't let it log in or stay connected.
+
+### Running the site locally
+
+```
+cd web
+npm install
+cp .env.example .env
+npm run dev
+```
+
+`.env.example` points at a hosted Marnie. To use a bot on your own computer, set `VITE_BOT_APIS=local=http://localhost:8080` in `web/.env`, and `WEB_ORIGINS=http://localhost:5173` in the bot's `.env`. `npm test` runs the site's tests, and `npm run build` builds it.
+
+The site keeps its own copy of the command list, so it can show commands while Marnie is asleep. After changing `src/constants/output/help.py`, update the copy (a test fails if you forget):
+
+```
+py -m scripts.build_web_data
+```
+
+### Hosting it
+
+1. **The site, on Vercel (free).** Import this repository, set the Root Directory to `web`, and add `VITE_BOT_APIS`, a comma separated list of `name=url` pairs with one for each copy of the bot. The first one is checked by default. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com,marnie-bot-1=https://...`. It is read when the site is built, so redeploy after changing it.
+2. **The bot, on Render.** Add `WEB_ORIGINS` with the site's address, like `https://your-site.vercel.app`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
+3. **An uptime monitor, like UptimeRobot.** Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
+
+To make Render use the health check too, open the service's Settings and set Health Check Path to `/health`. Know what that does first: Render [stops sending traffic](https://render.com/docs/health-checks) to a service that fails for 15 seconds and restarts it after 60. A restart can fix a stuck bot, but if Discord is rate limiting the server, Marnie will keep restarting and logging in again, and the website will say she didn't answer instead of explaining why. Leaving Render's path on `/` and only pointing the uptime monitor at `/health` avoids both.
+
+The site only contacts the Marnie you're watching. The others are checked when you press Check, because any request wakes a sleeping Render server and uses up its free hours.
 
 ## Motivation
 

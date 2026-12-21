@@ -1,0 +1,7 @@
+# The website is hosted separately, so the bot's image doesn't need it.
+web
+.git
+.idea
+.pytest_cache
+**/__pycache__
+discord.log

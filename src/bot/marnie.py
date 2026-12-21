@@ -33,5 +33,5 @@ class Marnie:
     def start(self):
         '''Makes the bot to go online and start accepting commands.'''
 
-        web_server.keep_alive()
+        web_server.keep_alive(self.bot)
         self.bot.run(self.token, log_handler=self.handler, log_level=logging.DEBUG)

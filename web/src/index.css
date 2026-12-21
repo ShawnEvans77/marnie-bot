@@ -1,0 +1,179 @@
+@import 'tailwindcss';
+
+/* Colors come from Marnie: her dress, her jacket, Team Yell's pink, and Morpeko's two moods. */
+@theme {
+  --color-ground: #fcf5f5;
+  --color-surface: #fffdfc;
+  --color-dress: #f5c6ca;
+  --color-dress-soft: #fae3e4;
+  --color-line: #ead3d6;
+  --color-ink: #211519;
+  --color-soft: #6d5159;
+  --color-yell: #b5124f;
+  --color-yell-deep: #960d40;
+  --color-jacket: #21191d;
+  --color-jacket-raised: #33272d;
+  --color-jacket-line: #54424a;
+  --color-jacket-soft: #d6c3c9;
+  --color-steel: #c9ced6;
+  --color-full: #f6d263;
+  --color-hangry: #54408a;
+
+  --font-display: 'RocknRoll One', 'Atkinson Hyperlegible Next Variable', sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+
+  --ease-settle: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-turn: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 1.5rem;
+    background: var(--color-ground);
+    color: var(--color-ink);
+    accent-color: var(--color-yell);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  p { text-wrap: pretty; }
+
+  button, summary { cursor: pointer; }
+  button, a, input { touch-action: manipulation; }
+
+  ::selection {
+    background: var(--color-yell);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-yell);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .on-jacket :focus-visible { outline-color: var(--color-full); }
+}
+
+@utility text-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-thickness 150ms, color 150ms;
+
+  &:hover { text-decoration-thickness: 2px; }
+}
+
+@utility nav-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+
+  &:hover { text-decoration: underline; text-underline-offset: 0.3em; }
+}
+
+@utility button-solid {
+  display: inline-flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  padding: 0.5rem 1.5rem;
+  background: var(--color-yell);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 600;
+  transition: background-color 150ms, transform 150ms var(--ease-settle);
+
+  &:hover { background: var(--color-yell-deep); }
+  &:active { transform: scale(0.97); }
+}
+
+@utility button-quiet {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  border: 1.5px solid currentColor;
+  padding: 0.25rem 1rem;
+  font-weight: 600;
+  transition: background-color 150ms, color 150ms, transform 150ms var(--ease-settle);
+
+  &:hover { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
+  &:active { transform: scale(0.97); }
+  &:disabled { opacity: 0.6; pointer-events: none; }
+}
+
+/* The league card in the hero. It leans toward the pointer. */
+.league-card {
+  transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) rotate(2deg);
+  transition: transform 350ms var(--ease-settle);
+  animation: deal 700ms var(--ease-settle) backwards;
+}
+
+/* She moves a little more than the card behind her. The clip keeps her behind the plate. */
+.league-card-art {
+  clip-path: inset(0 0 5rem 0);
+  transform: translate(calc(-50% + var(--tilt-y, 0deg) / 1deg * 1px), calc(var(--tilt-x, 0deg) / 1deg * -1px));
+  transition: transform 350ms var(--ease-settle);
+}
+
+@keyframes deal {
+  from { opacity: 0; transform: perspective(1100px) translateY(40px) rotateY(-24deg) rotate(7deg); }
+}
+
+/* The small cards. Face down until that Marnie has been checked. */
+.flip {
+  transform-style: preserve-3d;
+  transition: transform 600ms var(--ease-turn);
+}
+
+.flip[data-face='down'] { transform: rotateY(180deg); }
+.flip > * { backface-visibility: hidden; }
+.flip-back { transform: rotateY(180deg); }
+
+/* Morpeko turns around when its mood changes, and rocks while Marnie wakes up. */
+.mood { animation: mood 450ms var(--ease-settle); }
+.mood[data-waiting='true'] { animation: rock 1.6s ease-in-out infinite; transform-origin: 50% 95%; }
+
+@keyframes mood {
+  from { opacity: 0; transform: rotateY(90deg); }
+}
+
+@keyframes rock {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+.reply { animation: reply 250ms var(--ease-settle); }
+
+@keyframes reply {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .league-card { transform: rotate(2deg); }
+  .league-card-art { transform: translateX(-50%); }
+}

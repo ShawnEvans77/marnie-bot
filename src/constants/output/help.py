@@ -3,6 +3,18 @@
 Each page has a title, an emoji, a short blurb, and its commands.
 Each command is (emoji, usage, description). Usage is written without the command prefix.'''
 
+# Examples for the website, for commands whose descriptions don't show one. Written without the prefix.
+examples = {
+    "sprite": ("sprite snom",),
+    "shiny": ("shiny grimmsnarl",),
+    "art": ("art morpeko",),
+    "wc": ("wc", "wc ash"),
+    "mutecount": ("mutecount", "mutecount gary"),
+    "id": ("id", "id ash"),
+    "explain": ("explain how do z-moves work?",),
+    "review": ("review", "review who was the funniest?"),
+}
+
 intro = "type a command just like the examples. i'll forgive your typos! <3"
 
 pages = (
