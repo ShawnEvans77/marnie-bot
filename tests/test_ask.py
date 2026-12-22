@@ -491,6 +491,23 @@ def test_malformed_lookup_is_refunded_and_never_sent():
     assert cog.limits["questions"].check(ASH.id) is None
 
 
+@pytest.mark.parametrize("details, category", [
+    (SimpleNamespace(category="reasoning_extraction"), "reasoning_extraction"),
+    (None, "None"),
+])
+def test_refusal_logs_its_category_but_not_the_question(caplog, details, category):
+    refused = response("", stop_reason="refusal")
+    refused.stop_details = details
+    cog, _ = make_cog(refused)
+    ctx = FakeCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="my secret question"))
+
+    assert ctx.sent == ["i'd rather not answer that one, sorry 🖤"]
+    assert f"ask refused, category: {category}" in caplog.text
+    assert "secret" not in caplog.text
+
+
 def is_reply(options) -> bool:
     '''True when a message was sent as a reply to the command that pings only its author.'''
 

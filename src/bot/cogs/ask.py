@@ -434,6 +434,14 @@ class Ask(commands.Cog):
                 await say(ctx, error_message(error))
                 return
 
+        # What was asked is left out, so the logs never hold people's messages.
+        if response.stop_reason == "refusal":
+            log.warning(
+                "%s refused, category: %s, request id: %s", mode,
+                getattr(getattr(response, "stop_details", None), "category", None),
+                getattr(response, "_request_id", None),
+            )
+
         text = answer_text(response)
         if text is None:
             await say(ctx, "i'd rather not answer that one, sorry 🖤")
