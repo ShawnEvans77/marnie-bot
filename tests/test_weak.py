@@ -1,10 +1,10 @@
 import json
 
 import pytest
-import src.constants.getters.get_objs as get_objs
-from src.constants.types import type_chart, type_map
+from src.utils import game_lists, lookups
+from src.constants.types import type_chart
 
-w = get_objs.weaker
+w = lookups.weaker
 
 @pytest.mark.parametrize('query, expected', [
         ('fire', "Fire:\n**Weaknesses:** Ground, Rock, Water\n**Resistances:** Bug, Fairy, Fire, Grass, Ice, Steel\n**Immunities:** None"),
@@ -28,13 +28,23 @@ def test_type_chart_matches_showdown():
     damage = {0: 1, 1: type_chart.super_dmg, 2: type_chart.resist_dmg, 3: type_chart.no_dmg}
     wrong = [
         f"{attacker} on {defender}"
-        for attacker, row in type_map.t_map.items()
-        for defender, column in type_map.t_map.items()
-        if type_chart.type_matrix[row][column] != damage[showdown[defender.title()][attacker.title()]]
+        for attacker in type_chart.all_types
+        for defender in type_chart.all_types
+        if type_chart.matchups[attacker].get(defender, type_chart.normal_dmg) != damage[showdown[defender.title()][attacker.title()]]
     ]
 
     assert wrong == []
 
 
+def test_a_pokemon_with_no_types_yet_is_not_given_matchups(monkeypatch):
+    monkeypatch.setattr(w.fetcher, "get_types", lambda pokemon: [])
+
+    assert w.weak("snom") == "sorry, i don't know what type snom is right now"
+
+
 def test_only_the_unknown_word_is_called_unknown():
     assert w.weak("qzxqzx", " Fire") == "i don't think \"qzxqzx\" is a type or a pokemon... check your spelling?"
+
+
+def test_type_chart_and_type_csv_have_the_same_types():
+    assert set(type_chart.all_types) == set(game_lists.types)

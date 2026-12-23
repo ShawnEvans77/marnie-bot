@@ -1,7 +1,8 @@
 import pytest
-import src.constants.getters.get_objs as get_objs
+from src.utils import lookups
+from src.utils.fetcher import Fetcher
 
-f = get_objs.fetcher
+f = lookups.fetcher
 
 ART_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
 
@@ -34,8 +35,10 @@ def test_art(query: str, expected):
     {"sprites": {"front_default": "sprite.png"}},
     {},
 ])
-def test_art_missing(data: dict):
-    assert f.get_art("snom", FakeResponse(data)) == "sorry, snom has no art right now"
+def test_art_missing(monkeypatch, data: dict):
+    monkeypatch.setattr(Fetcher, "get", staticmethod(lambda url: FakeResponse(data)))
+
+    assert f.art("snom") == "sorry, snom has no art right now"
 
 
 @pytest.mark.network

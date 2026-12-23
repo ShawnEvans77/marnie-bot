@@ -1,8 +1,8 @@
 import pytest
-import src.constants.getters.get_objs as get_objs
+from src.utils import lookups
 import src.constants.output.formatters as format
 
-f = get_objs.fetcher
+f = lookups.fetcher
 
 @pytest.mark.network
 def test_dt_pokemon():

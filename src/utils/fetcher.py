@@ -1,6 +1,7 @@
 from ..constants.api import urls, language
 from ..constants.output import aliases, formatters, nationalities, prefixes
-from ..constants.structs import objects
+from ..lists.abstracted.list import List
+from . import game_lists
 from .dex import DexEntry, art_url, title
 from .text import shorten
 from collections.abc import Callable
@@ -22,11 +23,20 @@ def build_session() -> requests.Session:
     session.mount("http://", adapter)
     return session
 
-class Found(NamedTuple):
-    '''What a query turned out to mean: the list it belongs to (Pokemon, items, moves, or
-    abilities), its name, PokeAPI's answer, and whether it was only a fuzzy match.'''
+class Kind(NamedTuple):
+    '''One kind of thing Marnie can look up: what it's called, the names that exist, the PokeAPI
+    URL those names go on the end of, and the function that writes its !dt text.'''
 
-    collection: object
+    label: str
+    names: List
+    url: str
+    describe: Callable
+
+class Found(NamedTuple):
+    '''What a query turned out to mean: its kind, its name, PokeAPI's answer, and whether it was
+    only a fuzzy match.'''
+
+    kind: Kind
     name: str
     response: requests.models.Response
     fuzzy: bool
@@ -38,8 +48,7 @@ class Fetcher:
     The class imports a constants module that contains Pokemon aliases and lists of items.
     
     Attributes:
-        func_map - Maps each collection to its !dt function and its URL.
-        kinds - Maps each collection to the name of the kind of thing it holds.
+        kinds - Every kind of thing a query can be, in the order they are tried. Pokemon come first.
         session - The shared connection to PokeAPI.
         timeout - How many seconds one request may take before it is given up on.
     '''
@@ -58,26 +67,22 @@ class Fetcher:
         return response
 
     def __init__(self):
-        self.func_map = self.get_func_map()
-        self.kinds = {objects.pokemon: "pokemon", objects.items: "item", objects.moves: "move", objects.abilities: "ability"}
+        self.kinds = (
+            Kind("pokemon", game_lists.pokemon, urls.poke_url, self.dt_pokemon),
+            Kind("item", game_lists.items, urls.item_url, self.dt_item),
+            Kind("move", game_lists.moves, urls.move_url, self.dt_move),
+            Kind("ability", game_lists.abilities, urls.ability_url, self.dt_ability),
+        )
 
-    def get_func_map(self) -> dict:
-        '''Returns a function map and their associated URLs.'''
-
-        return {
-            objects.pokemon: [self.dt_pokemon, urls.poke_url],
-            objects.items: [self.dt_item, urls.item_url],
-            objects.moves: [self.dt_move, urls.move_url],
-            objects.abilities: [self.dt_ability, urls.ability_url]
-        }
-    
     def dt(self, query: str) -> str:
         '''Returns a query on a specified Pokemon item. Invokes the appropiate subroutine depending on if the input query
         is a Pokemon, item, ability, or move.'''
 
         found = self.find(query)
 
-        return self.describe(query, found) if found else Fetcher.unknown(query)
+        if not found: return Fetcher.unknown(query)
+
+        return (Fetcher.fuzzy(query, found.name) if found.fuzzy else "") + found.kind.describe(found.name, found.response)
 
     def dex(self, query: str) -> DexEntry | str:
         '''Looks a query up the same way dt() does, but returns everything the !dex embed needs
@@ -94,14 +99,13 @@ class Fetcher:
         data = found.response.json()
 
         entry = DexEntry(
-            kind=self.kinds[found.collection],
+            kind=found.kind.label,
             name=found.name,
             data=data,
-            text=self.describe(query, found),
             note=Fetcher.fuzzy(query, found.name).strip() if found.fuzzy else None,
         )
 
-        if found.collection is objects.pokemon:
+        if entry.kind == "pokemon":
             entry.species = Fetcher.get_extra((data.get('species') or {}).get('url'))
             entry.evolution = Fetcher.get_extra(((entry.species or {}).get('evolution_chain') or {}).get('url'))
 
@@ -113,31 +117,31 @@ class Fetcher:
         Returns None if nothing matches.'''
 
         sanitized_query = Fetcher.sanitize(query)
-
-        if pokemonic_answer := Fetcher.pokemonic_get(sanitized_query, lambda name, response: Found(objects.pokemon, name, response, False)):
-            return pokemonic_answer
-
         mon_sanitized_query = Fetcher.mon_sanitize(sanitized_query)
 
-        for k, v in self.func_map.items():
-            if sanitized_query in k:
-                return Found(k, sanitized_query, Fetcher.get(v[1]+sanitized_query), False)
-            elif k == objects.pokemon and mon_sanitized_query in k:
-                return Found(k, mon_sanitized_query, Fetcher.get(v[1]+mon_sanitized_query), False)
+        def request(kind: Kind, name: str, fuzzy: bool = False) -> Found:
+            return Found(kind, name, Fetcher.get(kind.url+name), fuzzy)
 
-        for k, v in self.func_map.items():
-            if  (k == objects.pokemon and (closest := k.close_match(mon_sanitized_query))) or (closest := k.close_match(sanitized_query)):
-                return Found(k, closest, Fetcher.get(v[1]+closest), True)
+        if name := Fetcher.special_name(sanitized_query):
+            return request(self.kinds[0], name)
+
+        for kind in self.kinds:
+            if sanitized_query in kind.names:
+                return request(kind, sanitized_query)
+            if kind.label == "pokemon" and mon_sanitized_query in kind.names:
+                return request(kind, mon_sanitized_query)
+
+        for kind in self.kinds:
+            closest = kind.names.close_match(mon_sanitized_query if kind.label == "pokemon" else sanitized_query)
+
+            # PokeAPI writes "mega alakazam" as "alakazam-mega", so that order is tried first.
+            if not closest and kind.label == "pokemon" and mon_sanitized_query != sanitized_query:
+                closest = kind.names.close_match(sanitized_query)
+
+            if closest:
+                return request(kind, closest, fuzzy=True)
 
         return None
-
-    def describe(self, query: str, found: Found) -> str:
-        '''Writes the !dt text for something find() found, with the "perhaps you meant" line
-        on top if it was a fuzzy match.'''
-
-        text = self.func_map[found.collection][0](found.name, found.response)
-
-        return (Fetcher.fuzzy(query, found.name) if found.fuzzy else "") + text
 
     def dt_pokemon(self, pokemon: str, response: requests.models.Response) -> str:
         '''Returns information on a given Pokemon. Information returned consists of the Pokemon's
@@ -152,7 +156,7 @@ class Fetcher:
 
         if len(types) == 2: type += f"/_{types[1]['type']['name'].title()}_"
 
-        answer += f"**{pokemon.title()}** - **Dex #**: {objects.pokemon.get_species_id(pokemon)} | **{formatters.type}:** {type} | **Weight:** {int(json['weight']) / 10:.2f} kg"
+        answer += f"**{pokemon.title()}** - **Dex #**: {game_lists.pokemon.get_species_id(pokemon)} | **{formatters.type}:** {type} | **Weight:** {int(json['weight']) / 10:.2f} kg"
 
         answer += "\n"
         get_stats = []
@@ -192,13 +196,13 @@ class Fetcher:
         answer = ""
         answer += f"**{title(move)}** - "
 
-        accuracy = objects.moves.get_accuracy(move)
-        power = objects.moves.get_power(move)
-        pp = objects.moves.get_pp(move)
+        accuracy = game_lists.moves.get_accuracy(move)
+        power = game_lists.moves.get_power(move)
+        pp = game_lists.moves.get_pp(move)
 
         json = response.json()
 
-        answer += f"**{formatters.generation}**: {objects.moves.get_generation(move)} | "
+        answer += f"**{formatters.generation}**: {game_lists.moves.get_generation(move)} | "
         answer += f"**{formatters.type}:** _{json['type']['name'].title()}_ | "
         answer += f"**Power**: {power if not pandas.isnull(power) else "-"} | "
         answer += f"**Accuracy**: {accuracy if not pandas.isnull(accuracy) else "-"} | "
@@ -215,7 +219,7 @@ class Fetcher:
 
         answer = ""
         answer += f"**{title(ability)}** "
-        answer += f"- **{formatters.generation}**: {objects.abilities.get_generation(ability)}\n"
+        answer += f"- **{formatters.generation}**: {game_lists.abilities.get_generation(ability)}\n"
 
         json = response.json()
         answer += f"{Fetcher.get_effect(json)}\n"
@@ -223,82 +227,52 @@ class Fetcher:
         return Fetcher.beautify(answer)
     
     def sprite(self, query: str, shiny: bool) -> list | str:
-        '''Parses the query then returns the appropiate sprite.'''
+        '''Finds the Pokemon a query means, then returns its sprite.'''
 
-        return self.picture(query, self.get_shiny_sprite if shiny else self.get_sprite)
+        if shiny:
+            return self.picture(query, "shiny sprite", lambda json: json['sprites']['front_shiny'])
+
+        return self.picture(query, "sprite", lambda json: json['sprites']['front_default'])
 
     def art(self, query: str) -> list | str:
-        '''Parses the query then returns the Pokemon's official artwork.'''
+        '''Finds the Pokemon a query means, then returns its official artwork, a large picture with
+        a transparent background.'''
 
-        return self.picture(query, self.get_art)
+        return self.picture(query, "art", art_url)
 
-    def picture(self, query: str, function_name: Callable) -> list | str:
-        '''Finds the Pokemon a query means, then returns its picture using the given getter.'''
+    def picture(self, query: str, label: str, find_url: Callable) -> list | str:
+        '''Finds the Pokemon a query means, then returns its picture as [URL, Pokemon]. Returns
+        Marnie's message instead if there is no such Pokemon, or if it has no such picture.'''
 
-        original_query, mon_sanitized_query = query, Fetcher.mon_sanitize(Fetcher.sanitize(query))
+        sanitized_query = Fetcher.mon_sanitize(Fetcher.sanitize(query))
+        pokemon = Fetcher.special_name(sanitized_query)
 
-        if pokemonic_answer := Fetcher.pokemonic_get(mon_sanitized_query, function_name): return pokemonic_answer
+        if not pokemon:
+            known = sanitized_query in game_lists.pokemon
+            pokemon = sanitized_query if known else game_lists.pokemon.close_match(sanitized_query)
 
-        if mon_sanitized_query in objects.pokemon:
-            return function_name(mon_sanitized_query, Fetcher.get(urls.poke_url+mon_sanitized_query))
-  
-        if closest := objects.pokemon.close_match(mon_sanitized_query):
-            return function_name(closest, Fetcher.get(urls.poke_url+closest))
+        if not pokemon: return f"i don't think {shorten(query)} is a pokemon... check your spelling?"
 
-        return f"i don't think {shorten(original_query)} is a pokemon... check your spelling?"
-    
-    def get_sprite(self, pokemon: str, response: requests.models.Response) -> list | str:
-        '''Returns a URL to the sprite.'''
+        url = find_url(Fetcher.get(urls.poke_url+pokemon).json())
 
-        url = response.json()['sprites']['front_default']     
-        return [url, pokemon] if url else f"sorry, {pokemon} has no sprite right now"
-    
-    def get_shiny_sprite(self, pokemon: str, response: requests.models.Response) -> list | str:
-        '''Returns a URL to the shiny sprite.'''
+        return [url, pokemon] if url else f"sorry, {pokemon} has no {label} right now"
 
-        shiny_url = response.json()['sprites']['front_shiny']     
-        return [shiny_url, pokemon] if shiny_url else f"sorry, {pokemon} has no shiny sprite right now"
-
-    def get_art(self, pokemon: str, response: requests.models.Response) -> list | str:
-        '''Returns a URL to the official artwork, a large picture with a transparent background.'''
-
-        url = art_url(response.json())
-        return [url, pokemon] if url else f"sorry, {pokemon} has no art right now"
-    
-    def get_type(self, pokemon: str, response: requests.models.Response) -> list:
-        '''Fetches the types from a Pokemon HTTP Response. Returns a list containing the Pokemon's name and types.'''
-        
-        json = response.json()
-        types = json['types']
-        answer = []
-
-        answer.append(types[0]['type']['name'])
-        if len(types) == 2: answer.append(types[1]['type']['name'])
-
-        return [pokemon, answer]
-    
     @staticmethod
-    def pokemonic_get(query: str, function: Callable):
-        '''Calls and returns the value of the appropiate function if the input parameter is a Pokemon, Pokemon alias, dex number, or flavor.'''
+    def get_types(pokemon: str) -> list[str]:
+        '''Asks PokeAPI for a Pokemon's one or two types.'''
 
-        if query in aliases.alias_map:
-            associated = aliases.alias_map[query]
-            return function(associated, Fetcher.get(urls.poke_url+associated))
-        
-        if query.isdecimal():  # isnumeric() also accepts "²", which int() refuses.
-            mon = objects.pokemon.by_number(query)
-            return function(mon, Fetcher.get(urls.poke_url+mon)) if mon else None
-                    
-        if flavor := objects.pokemon.flavor(query): 
-            return function(flavor, Fetcher.get(urls.poke_url+flavor))
-        
-        return None
-    
+        return [slot['type']['name'] for slot in Fetcher.get(urls.poke_url+pokemon).json().get('types') or []]
+
     @staticmethod
-    def request_pokemon(pokemon: str) -> requests.models.Response:
-        '''Used for making Pokemon request calls outside of the class.'''
+    def special_name(query: str) -> str | None:
+        '''Returns the Pokemon a query means if it is an alias, dex number, or flavor. Otherwise returns None.'''
 
-        return Fetcher.get(urls.poke_url+pokemon)
+        if query in aliases.alias_map: return aliases.alias_map[query]
+
+        # isnumeric() also accepts "²", which int() refuses.
+        if query.isdecimal(): return game_lists.pokemon.by_number(query)
+
+        return game_lists.pokemon.flavor(query)
 
     @staticmethod
     def sanitize(token: str) -> str:
@@ -338,12 +312,12 @@ class Fetcher:
 
         effect = ""
 
-        for entry in json['effect_entries']:
+        for entry in json.get('effect_entries') or []:
             if entry['language']['name'] == language.curr_lang:
                 effect = f"{entry['effect']}"
 
-        if not json['effect_entries']:
-            for entry in json['flavor_text_entries']:
+        if not json.get('effect_entries'):
+            for entry in json.get('flavor_text_entries') or []:
                 if entry['language']['name'] == language.curr_lang:                        
                     effect = f"{entry['text']}" if 'text' in entry else f"{entry['flavor_text']}"
 
@@ -355,7 +329,7 @@ class Fetcher:
 
         effect = Fetcher.get_effect(json)
 
-        return effect if formatters.placeholder not in effect else effect.replace(formatters.placeholder, str(json['effect_chance']) + "%")
+        return effect if formatters.placeholder not in effect else effect.replace(formatters.placeholder, str(json.get('effect_chance')) + "%")
 
     @staticmethod
     def get_extra(url: str | None) -> dict | None:

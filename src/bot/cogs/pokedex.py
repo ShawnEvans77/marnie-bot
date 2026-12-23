@@ -1,9 +1,7 @@
 from discord.ext import commands
 from .. import dex_embed, ds_embed
 from ..helpers import send_text
-from ...constants.getters import get_objs
-from ...constants.structs import objects
-from ...utils import dexsearch, learn
+from ...utils import dexsearch, game_lists, learn, lookups
 import discord, asyncio, io, aiohttp
 
 NO_MENTIONS = discord.AllowedMentions.none()
@@ -53,7 +51,7 @@ class Pokedex(commands.Cog):
     @commands.command()
     async def dt(self, ctx, *, query: str = None):
         if query is not None:
-            await send_text(ctx, await lookup(get_objs.fetcher.dt, query))
+            await send_text(ctx, await lookup(lookups.fetcher.dt, query))
         else:
             await ctx.send("how can i do ``!dt`` on **nothing**?\n\nyou have to send a query to ``!dt``, silly!\n\nremember, if you wanna use ``!dt``, you type !dt then a Pokemon, Pokemon move, Pokemon ability, or item. for example: ``!dt morpeko``.")
 
@@ -63,12 +61,14 @@ class Pokedex(commands.Cog):
             await ctx.send("how can i do ``!dex`` on **nothing**?\n\nyou have to send a query to ``!dex``, silly!\n\nremember, if you wanna use ``!dex``, you type !dex then a Pokemon, Pokemon move, Pokemon ability, or item. for example: ``!dex morpeko``.")
             return
 
-        entry = await lookup(get_objs.fetcher.dex, query)
+        if not ctx.channel.permissions_for(ctx.me).embed_links:
+            await send_text(ctx, await lookup(lookups.fetcher.dt, query))
+            return
+
+        entry = await lookup(lookups.fetcher.dex, query)
 
         if isinstance(entry, str):
             await send_text(ctx, entry)
-        elif not ctx.channel.permissions_for(ctx.me).embed_links:
-            await send_text(ctx, entry.text)
         else:
             await ctx.send(entry.note, embed=dex_embed.build_embed(entry))
 
@@ -76,7 +76,7 @@ class Pokedex(commands.Cog):
     async def weak(self, ctx, *, query: str = None):
         if query is not None:
             split_char = ',' if ',' in query else '/'
-            await ctx.send(await lookup(get_objs.weaker.weak, *query.split(split_char)))
+            await ctx.send(await lookup(lookups.weaker.weak, *query.split(split_char)))
         else:
             await ctx.send("how can i do ``!weak`` on **nothing**?\n\nyou have to send a type or a pokemon to ``!weak``, silly!\n\nremember, if you wanna use the ``!weak`` command, you type ``!weak`` then a type combo or a pokemon. for instance, you could type ``!weak morpeko``, or you could type ``!weak fire/flying``.")
 
@@ -123,33 +123,33 @@ class Pokedex(commands.Cog):
 
     @commands.command()
     async def randmon(self, ctx):
-        await ctx.send(await lookup(get_objs.fetcher.dt, str(objects.pokemon.randmon())))
+        await ctx.send(await lookup(lookups.fetcher.dt, str(game_lists.pokemon.randmon())))
 
     @commands.command()
     async def sprite(self, ctx, *, query: str = None):
         if query is not None:
-            await self.send_picture(ctx, await lookup(get_objs.fetcher.sprite, query, False))
+            await self.send_picture(ctx, await lookup(lookups.fetcher.sprite, query, False))
         else:
             await ctx.send("how can i find a sprite **without knowing** the pokemon to find a sprite for?\n\nremember, if you wanna use the ``!sprite`` command, you type ``!sprite`` then the name of the Pokemon whose sprite you want. for example, ``!sprite pikachu``.")
 
     @commands.command()
     async def shiny(self, ctx, *, query: str = None):
         if query is not None:
-            await self.send_picture(ctx, await lookup(get_objs.fetcher.sprite, query, True), shiny=True)
+            await self.send_picture(ctx, await lookup(lookups.fetcher.sprite, query, True), shiny=True)
         else:
             await ctx.send("how can i find a shiny sprite **without knowing** the pokemon to find a sprite for?\n\nremember, if you wanna use the ``!shiny`` command, you type ``!shiny`` then the name of the Pokemon whose shiny sprite you want. for example, ``!shiny goodra``.")
 
     @commands.command()
     async def randsprite(self, ctx):
-        await self.send_picture(ctx, await lookup(get_objs.fetcher.sprite, str(objects.pokemon.randmon()), False))
+        await self.send_picture(ctx, await lookup(lookups.fetcher.sprite, str(game_lists.pokemon.randmon()), False))
 
     @commands.command()
     async def art(self, ctx, *, query: str = None):
         if query is not None:
-            await self.send_picture(ctx, await lookup(get_objs.fetcher.art, query))
+            await self.send_picture(ctx, await lookup(lookups.fetcher.art, query))
         else:
             await ctx.send("how can i find art **without knowing** the pokemon to find art for?\n\nremember, if you wanna use the ``!art`` command, you type ``!art`` then the name of the Pokemon whose art you want. for example, ``!art morpeko``.")
 
     @commands.command()
     async def randart(self, ctx):
-        await self.send_picture(ctx, await lookup(get_objs.fetcher.art, str(objects.pokemon.randmon())))
+        await self.send_picture(ctx, await lookup(lookups.fetcher.art, str(game_lists.pokemon.randmon())))

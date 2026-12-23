@@ -6,8 +6,8 @@ commands.json is the command list, so the site can show it before any bot answer
 replies.json holds Marnie's real replies for her own team, for the "try a command" section.'''
 
 from pathlib import Path
-from src.constants.getters import get_objs
 from src.constants.output import command
+from src.utils import lookups
 from src.utils.command_list import command_list
 import json
 
@@ -24,8 +24,8 @@ def write(name: str, data):
 def main():
     write("commands.json", command_list(command.prefix))
     write("replies.json", [
-        {"name": name, "dt": get_objs.fetcher.dt(name), "weak": get_objs.weaker.weak(name),
-         "shiny": get_objs.fetcher.sprite(name, True)[0]}
+        {"name": name, "dt": lookups.fetcher.dt(name), "weak": lookups.weaker.weak(name),
+         "shiny": lookups.fetcher.sprite(name, True)[0]}
         for name in team
     ])
 

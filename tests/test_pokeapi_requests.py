@@ -8,13 +8,13 @@ import pytest
 import requests
 from discord.ext import commands
 
-import src.constants.getters.get_objs as get_objs
+from src.utils import lookups
 from src.bot.cogs.errors import pokeapi_error_message
 from src.constants.api import urls
 from src.utils.fetcher import Fetcher
 from .fakes import FakeCtx
 
-f = get_objs.fetcher
+f = lookups.fetcher
 
 
 def http_error(status_code: int) -> requests.HTTPError:
@@ -144,7 +144,7 @@ def test_bot_keeps_running_while_a_lookup_waits(marnie, monkeypatch):
         time.sleep(0.5)
         return f"info on {query}"
 
-    monkeypatch.setattr(get_objs.fetcher, "dt", slow_dt)
+    monkeypatch.setattr(lookups.fetcher, "dt", slow_dt)
 
     async def scenario():
         ctx = FakeCtx()

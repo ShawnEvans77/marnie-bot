@@ -1,4 +1,4 @@
-from src.constants.getters import get_objs
+from src.utils import lookups
 
 print("************************************************************************")
 print("Welcome to the Marnie REPL! <3")
@@ -22,12 +22,12 @@ while prompt != "exit()":
     elif len(tokens) == 1:
         print("error: please enter a query after your command.")
     elif command == dt:
-        print(get_objs.fetcher.dt(prompt[prompt.index(" ")+1:]))
+        print(lookups.fetcher.dt(prompt[prompt.index(" ")+1:]))
     elif command == weak:
         query = prompt[prompt.index(" ")+1:]
         split_char = ',' if ',' in prompt[prompt.index(" ")+1:] else '/'
         type_tokens = prompt[prompt.index(" ")+1:].split(split_char)
-        print(get_objs.weaker.weak(*type_tokens))
+        print(lookups.weaker.weak(*type_tokens))
 
     print()
     prompt = input(">>> ").lower().strip()  

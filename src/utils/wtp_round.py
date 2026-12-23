@@ -2,7 +2,7 @@
 
 from ..constants.api import urls
 from ..constants.output import aliases
-from ..constants.structs import objects
+from . import game_lists
 from .dex import art_url, sprite_url
 from .fetcher import Fetcher
 from io import BytesIO
@@ -33,7 +33,7 @@ def species_id_map() -> dict:
     global _species_ids
 
     if _species_ids is None:
-        dex = objects.pokemon.df
+        dex = game_lists.pokemon.df
         _species_ids = {normalize(identifier): species_id for identifier, species_id in zip(dex['identifier'], dex['species_id'])}
 
     return _species_ids
@@ -131,7 +131,7 @@ def build_round(identifier: str, species: str, image_bytes: bytes) -> dict:
     return {
         "identifier": identifier,
         "name": species.title(),
-        "species_id": objects.pokemon.get_species_id(identifier),
+        "species_id": game_lists.pokemon.get_species_id(identifier),
         "species_key": normalize(species),
         "identifier_key": normalize(identifier),
         "silhouette": silhouette,
@@ -147,7 +147,7 @@ async def fetch_round() -> dict | None:
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
         for _ in range(PICK_ATTEMPTS):
-            identifier = random.choice(objects.pokemon.list)
+            identifier = random.choice(game_lists.pokemon.list)
 
             try:
                 async with session.get(urls.poke_url + identifier) as response:

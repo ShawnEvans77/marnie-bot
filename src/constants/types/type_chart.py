@@ -1,8 +1,4 @@
-'''Matrix representing the weaknesses and resistances of all eighteen types.'''
-
-import src.constants.types.type_map as tm
-
-num_types = 18
+'''The weaknesses and resistances of all eighteen types.'''
 
 normal_dmg = 1.0
 super_dmg = 2.0
@@ -45,9 +41,4 @@ matchups = {
               "steel": resist_dmg},
 }
 
-# [attacker][defender]
-type_matrix = [[normal_dmg] * num_types for _ in range(num_types)]
-
-for attacker, defenders in matchups.items():
-    for defender, damage in defenders.items():
-        type_matrix[tm.t_map[attacker]][tm.t_map[defender]] = damage
+all_types = tuple(matchups)

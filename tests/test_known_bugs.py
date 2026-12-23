@@ -40,10 +40,10 @@ def test_lando_t_is_the_therian_forme():
 
 
 def test_close_match_ignores_capital_letters():
-    from src.constants.structs import objects
+    from src.utils import game_lists
 
-    assert objects.pokemon.close_match("PIKACHUU") == objects.pokemon.close_match("pikachuu") == "pikachu"
-    assert objects.pokemon.close_match("PIKACHU") is None
+    assert game_lists.pokemon.close_match("PIKACHUU") == game_lists.pokemon.close_match("pikachuu") == "pikachu"
+    assert game_lists.pokemon.close_match("PIKACHU") is None
 
 
 def test_display_name_prefers_server_nickname():

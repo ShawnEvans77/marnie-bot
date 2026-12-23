@@ -4,14 +4,14 @@ import discord
 import pytest
 import requests
 
-import src.constants.getters.get_objs as get_objs
+from src.utils import lookups
 from src.bot import dex_embed
 from src.constants.output import dex as d
 from src.utils import dex
 from src.utils.fetcher import Fetcher
 from .fakes import FakeCtx
 
-f = get_objs.fetcher
+f = lookups.fetcher
 
 ART_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
 SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
@@ -177,7 +177,7 @@ def test_clip_fits_discord_limits():
 def test_pokemon_embed_with_no_data_at_all_still_builds():
     '''The worst case: PokeAPI answers with nothing useful, and has no species or evolution chain.'''
 
-    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data={}, text=""))
+    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data={}))
 
     assert embed.title == "Snom • #872"
     assert embed.description is None
@@ -195,7 +195,7 @@ def test_pokemon_embed_leaves_out_only_what_is_missing():
         "species": {"name": "snom"},
         "sprites": {"front_default": None, "other": None},
     }
-    entry = dex.DexEntry(kind="pokemon", name="snom", data=data, text="", species={"is_baby": True}, evolution={"chain": link("snom")})
+    entry = dex.DexEntry(kind="pokemon", name="snom", data=data, species={"is_baby": True}, evolution={"chain": link("snom")})
 
     embed = dex_embed.build_embed(entry)
 
@@ -215,7 +215,7 @@ def test_pokemon_embed_leaves_out_only_what_is_missing():
 def test_pokemon_embed_skips_matchups_for_a_type_outside_the_chart():
     data = {"types": [{"type": {"name": "stellar"}}]}
 
-    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data=data, text=""))
+    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data=data))
 
     assert fields(embed) == {"type": "Stellar"}
     assert embed.color.value == d.default_color
@@ -231,17 +231,17 @@ def test_pokemon_embed_never_uses_a_big_image(sprites: dict, expected: str | Non
     '''A big image makes Discord shrink the whole embed to the image's width, which squeezes
     the fields. The art goes in the thumbnail instead, or the sprite if there is no art.'''
 
-    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data={"sprites": sprites}, text=""))
+    embed = dex_embed.build_embed(dex.DexEntry(kind="pokemon", name="snom", data={"sprites": sprites}))
 
     assert embed.image.url is None
     assert embed.thumbnail.url == expected
 
 
+@pytest.mark.parametrize('data', [{}, {"effect_entries": [], "flavor_text_entries": []}])
 @pytest.mark.parametrize('kind', ["move", "ability", "item"])
-def test_other_embeds_with_no_data_say_so(kind: str):
-    data = {"effect_entries": [], "flavor_text_entries": []}
+def test_other_embeds_with_no_data_say_so(kind: str, data: dict):
 
-    embed = dex_embed.build_embed(dex.DexEntry(kind=kind, name="booster-energy", data=data, text=""))
+    embed = dex_embed.build_embed(dex.DexEntry(kind=kind, name="booster-energy", data=data))
 
     assert embed.title == "Booster Energy"
     assert embed.description == d.no_description
@@ -256,7 +256,7 @@ def test_long_text_is_cut_to_fit_discord():
         "pokemon": [{"pokemon": {"name": f"pokemon-with-a-very-long-name-{number}"}} for number in range(500)],
     }
 
-    embed = dex_embed.build_embed(dex.DexEntry(kind="ability", name="blaze", data=data, text=""))
+    embed = dex_embed.build_embed(dex.DexEntry(kind="ability", name="blaze", data=data))
 
     assert 4000 < len(embed.description) <= 4096
     assert embed.description.endswith("…")
@@ -319,7 +319,6 @@ def test_dex_finds_pokemon_the_same_way_dt_does(query: str, title: str, evolutio
     assert embed.title == title
     assert fields(embed).get("evolution line") == evolution
     assert entry.note is None
-    assert entry.text == f.dt(query)
     assert fits_discord_limits(embed)
 
 
@@ -328,7 +327,6 @@ def test_dex_fuzzy_match_keeps_the_note_out_of_the_embed():
     entry = f.dex("diance")
 
     assert entry.note == "ummmm... \"diance\"? perhaps you meant diancie?"
-    assert entry.text.startswith(entry.note + "\n")
     assert dex_embed.build_embed(entry).title == "Diancie • #719"
 
 
@@ -446,6 +444,32 @@ def test_dex_still_fails_when_the_pokemon_itself_cant_be_fetched(monkeypatch):
 
 
 # ---------------------------------------------------------------- the command
+
+@pytest.mark.parametrize('query, title', [
+    ("snom", "Snom • #872"),
+    ("quick attack", "Quick Attack"),
+    ("blaze", "Blaze"),
+    ("leftovers", "Leftovers"),
+])
+def test_dex_command_answers_when_pokeapi_is_missing_data(marnie, monkeypatch, query: str, title: str):
+    response = requests.Response()
+    response._content = b"{}"
+    monkeypatch.setattr(Fetcher, "get", staticmethod(lambda url: response))
+    ctx = FakeCtx()
+
+    asyncio.run(marnie.bot.get_command("dex")(ctx, query=query))
+
+    assert [options["embed"].title for _, options in ctx.calls] == [title]
+
+
+def test_dex_command_sends_the_dt_text_where_embeds_are_not_allowed(marnie, monkeypatch):
+    monkeypatch.setattr(f, "dt", lambda query: f"the !dt text for {query}")
+    ctx = FakeCtx(embed_links=False)
+
+    asyncio.run(marnie.bot.get_command("dex")(ctx, query="snom"))
+
+    assert ctx.calls == [("the !dt text for snom", {})]
+
 
 @pytest.mark.network
 def test_dex_command_sends_an_embed(marnie):

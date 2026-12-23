@@ -17,7 +17,6 @@ class DexEntry:
         kind - "pokemon", "item", "move", or "ability".
         name - The PokeAPI name of what was found, like "alakazam-mega".
         data - PokeAPI's JSON for it.
-        text - The same answer as !dt would give, for channels where Marnie can't send embeds.
         note - The "perhaps you meant" line if the query was a fuzzy match, otherwise None.
         species - A Pokemon's species JSON, or None if there isn't any.
         evolution - A Pokemon's evolution chain JSON, or None if there isn't any.
@@ -26,7 +25,6 @@ class DexEntry:
     kind: str
     name: str
     data: dict
-    text: str
     note: str | None = None
     species: dict | None = None
     evolution: dict | None = None

@@ -2,12 +2,11 @@
 
 Anything PokeAPI has no data for is left out of the embed.'''
 
-from ..constants.getters import get_objs
 from ..constants.output import dex as d
-from ..constants.structs import objects
-from ..constants.types import type_map as tm
-from ..utils import dex
+from ..constants.types import type_chart as tc
+from ..utils import dex, game_lists
 from ..utils.fetcher import Fetcher
+from ..utils.weak_finder import Weak
 import discord
 
 
@@ -53,8 +52,8 @@ def type_color(type_name: str | None) -> int:
 def dex_number(entry: dex.DexEntry) -> str | None:
     '''Returns a Pokemon's national dex number.'''
 
-    if entry.name in objects.pokemon:
-        return str(objects.pokemon.get_species_id(entry.name))
+    if entry.name in game_lists.pokemon:
+        return str(game_lists.pokemon.get_species_id(entry.name))
 
     number = dex.number(dex.dig(entry.species, 'id'))
 
@@ -65,10 +64,10 @@ def matchups(types: list[str]) -> list[list[str]] | None:
     '''Returns the weaknesses, resistances, and immunities of a Pokemon's types, the same way
     !weak lists them. Returns None for a type combination the type chart doesn't cover.'''
 
-    if len(types) not in (1, 2) or any(type_name not in tm.all_types for type_name in types):
+    if len(types) not in (1, 2) or any(type_name not in tc.all_types for type_name in types):
         return None
 
-    return get_objs.weaker.build_matrix("", *types)[1]
+    return Weak.matchups(*types)
 
 
 def pokemon_embed(entry: dex.DexEntry) -> discord.Embed:

@@ -9,11 +9,11 @@ from .text import plural
 from collections import Counter, deque
 from io import BytesIO
 from PIL import Image
-from wordcloud import WordCloud
+from wordcloud import WordCloud, STOPWORDS as LIBRARY_STOPWORDS
 import discord, random, re
 
 MESSAGE_LIMIT = limits.chat_messages
-STOPWORDS = wc.stopwords
+STOPWORDS = LIBRARY_STOPWORDS | wc.extra_stopwords
 TOKEN_PATTERN = re.compile(r"[^\W\d_][^\W_]*(?:['\-][^\W_]+)*")
 BACKGROUND = "#1f1f28"
 PALETTE = ("#ff76aa", "#ff9bc4", "#ffc2dd", "#f7f7fb", "#d7d9e4", "#c3a6ff")

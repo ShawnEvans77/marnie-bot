@@ -1,15 +1,15 @@
-from ..constants.types import type_chart as tc, type_map as tm
+from ..constants.types import type_chart as tc
 from ..constants.output import weak_res_imm
-from ..constants.structs import objects
-from src.utils import fetcher as static_f
-from src.utils.text import shorten
+from . import game_lists
+from .fetcher import Fetcher
+from .text import shorten
+from math import prod
 
 class Weak:
     '''Utility class for finding a type's weaknesses, resistances, and immunities, in that order.'''
 
-    def __init__(self, fetcher: static_f.Fetcher | None = None):
-        self.fetcher = fetcher if fetcher is not None else static_f.Fetcher()
-        self.dmg_ordering = [tc.super_dmg, tc.resist_dmg, tc.no_dmg]
+    def __init__(self, fetcher: Fetcher | None = None):
+        self.fetcher = fetcher if fetcher is not None else Fetcher()
     
     def weak(self, *args: str) -> str:
         '''Returns all of the weaknesses, resistances, and immunities of a given Pokemon.'''
@@ -20,116 +20,71 @@ class Weak:
             return f"you can only send a maximum of **two** types or **one** pokemon to ``!weak``... you sent {num_args} arguments..."
 
         orig_args = args
-        args = [static_f.Fetcher.sanitize(arg) for arg in args]
+        args = [Fetcher.sanitize(arg) for arg in args]
 
-        if all(arg in tm.all_types for arg in args):
-            return self.get_weak(Weak.title_type(*args), *args)
+        if all(arg in tc.all_types for arg in args):
+            return Weak.get_weak(Weak.title_type(*args), *args)
                 
-        if pokemonic_answer := (static_f.Fetcher.pokemonic_get(args[0], self.fetcher.get_type)):
-            return self.get_weak_pokemon(pokemonic_answer[0], *pokemonic_answer[1])
-                
-        if (sanitized_pokemon := (static_f.Fetcher.mon_sanitize(args[0]))) in objects.pokemon:
-            return self.get_weak_pokemon(sanitized_pokemon, *self.get_pokemon_type(sanitized_pokemon)[1])
+        sanitized_pokemon = Fetcher.mon_sanitize(args[0])
+
+        if pokemon := Fetcher.special_name(args[0]) or (sanitized_pokemon if sanitized_pokemon in game_lists.pokemon else None):
+            return self.get_weak_pokemon(pokemon)
+
+        if closest_mon := game_lists.pokemon.close_match(sanitized_pokemon):
+            return f"i don't know what pokemon \"{shorten(orig_args[0])}\" is so i'll guess that you meant {closest_mon}\n\n" + self.get_weak_pokemon(closest_mon)
 
         answer = ""
-        
-        if closest_mon := objects.pokemon.close_match(sanitized_pokemon):
-            answer += f"i don't know what pokemon \"{shorten(orig_args[0])}\" is so i'll guess that you meant {closest_mon}\n\n"
-            return answer + self.get_weak_pokemon(closest_mon, *self.get_pokemon_type(closest_mon)[1])
 
         for i in range(num_args):
-            if closest_type := objects.types.close_match(args[i]):
+            if closest_type := game_lists.types.close_match(args[i]):
                 answer += f"i don't know what type \"{shorten(orig_args[i])}\" is so i'll guess that you meant {closest_type}\n"
                 args[i] = closest_type
 
         answer += "\n" if len(answer) > 0 else ""
 
-        if all(arg in tm.all_types for arg in args):
-            return answer + self.get_weak(Weak.title_type(*args), *args)
+        if all(arg in tc.all_types for arg in args):
+            return answer + Weak.get_weak(Weak.title_type(*args), *args)
                 
-        return "\n".join(f"i don't think \"{shorten(orig_arg)}\" is a type or a pokemon... check your spelling?" for orig_arg, arg in zip(orig_args, args) if arg not in tm.all_types)
+        return "\n".join(f"i don't think \"{shorten(orig_arg)}\" is a type or a pokemon... check your spelling?" for orig_arg, arg in zip(orig_args, args) if arg not in tc.all_types)
     
-    def match_dmg_type(self, type_1: str, dmg_type: float) -> list:
-        '''Finds all the weaknesses and resistances of a single typed Pokemon.'''
+    def get_weak_pokemon(self, pokemon: str) -> str:
+        '''Asks PokeAPI for a Pokemon's types, then lists its weaknesses, resistances, and immunities.'''
 
-        weak_list = []
-         
-        for i in range(tc.num_types):
-            if tc.type_matrix[i][tm.t_map[type_1]] == dmg_type:
-                weak_list.append(tm.rev_t_map[i].capitalize())
+        types = self.fetcher.get_types(pokemon)
 
-        return sorted(weak_list)
-       
-    def match_dmg_type_two(self, type_1: str, type_2: str, dmg_type: float) -> list:
-        '''Finds all the weaknesses and resistances of a dual typed Pokemon. Bolds double resistances or weaknesses.'''
-        
-        weak_list = []  
-        double_effect = tc.super_dmg*2 if dmg_type == tc.super_dmg else tc.resist_dmg/2
+        if not types: return f"sorry, i don't know what type {pokemon} is right now"
 
-        for i in range(tc.num_types):
-            t_mat = tc.type_matrix[i]
-            calc_dmg = t_mat[tm.t_map[type_1]] * t_mat[tm.t_map[type_2]]
+        return Weak.get_weak(f"{pokemon.title()} - ({Weak.title_type(*types)})", *types)
 
-            if calc_dmg == double_effect and dmg_type != 0:
-                weak_list.append(f"**{tm.rev_t_map[i].capitalize()}**")   
-            elif calc_dmg == dmg_type:
-                weak_list.append(tm.rev_t_map[i].capitalize())
+    @staticmethod
+    def get_weak(title: str, *types: str) -> str:
+        '''Writes out the weaknesses, resistances, and immunities of one or two types.'''
 
-        return sorted(weak_list, key=Weak.remove_special)
+        lines = [f"**{label}:** {", ".join(names) or "None"}" for label, names in zip(weak_res_imm.label_list, Weak.matchups(*types))]
 
-    def build_matrix(self, title: str, *types: str) -> list:
-        '''Constructs the matrix we will use to print all weaknesses.'''
+        return "\n".join([f"{title}:", *lines])
 
-        built_matrix = []
-        func_name = self.match_dmg_type if len(types) == 1 else self.match_dmg_type_two
+    @staticmethod
+    def matchups(*types: str) -> list[list[str]]:
+        '''Returns the weaknesses, resistances, and immunities of one or two types, each in
+        alphabetical order. Double weaknesses and double resistances are in bold.'''
 
-        for dmg_type in self.dmg_ordering:
-            built_matrix.append(func_name(*types, dmg_type))
+        weaknesses, resistances, immunities = [], [], []
 
-        return [title, built_matrix]
+        for attacker in sorted(tc.all_types):
+            damage = prod(tc.matchups[attacker].get(defender, tc.normal_dmg) for defender in types)
+            name = attacker.capitalize()
 
-    def format_matrix(self, title_matrix: list) -> str:
-        '''Formatting the output matrix generated by build matrix.'''
+            if damage in (tc.super_dmg*2, tc.resist_dmg/2): name = f"**{name}**"
 
-        answer = ""
-        answer += f"{title_matrix[0]}:\n"
-        matrix = title_matrix[1]
+            if damage == tc.no_dmg: immunities.append(name)
+            elif damage > tc.normal_dmg: weaknesses.append(name)
+            elif damage < tc.normal_dmg: resistances.append(name)
 
-        for i in range(len(weak_res_imm.label_list)):
-            answer += f"**{weak_res_imm.label_list[i]}:** {", ".join(matrix[i]) if matrix[i] else "None"}"
-            answer += "\n" if i != len(weak_res_imm.label_list) - 1 else ""
+        return [weaknesses, resistances, immunities]
 
-        return answer
-    
-    def get_weak(self, title: str, *types: str) -> str:
-        '''Helper function for getting a list of a given type's weaknesses, resistances, and immunities.'''
-
-        return self.format_matrix(self.build_matrix(title, *types))
-    
-    def get_weak_pokemon(self, pokemon_name: str, *types: str) -> str:
-        '''Helper function for getting a list of a Pokemon's weaknesses, resistances, and immunities.'''
-
-        return self.get_weak(Weak.title_pokemon(pokemon_name, *types), *types)
-    
-    def get_pokemon_type(self, pokemon: str) -> list:
-        '''Makes an HTTP request to get a Pokemon's type if needed.'''
-
-        return self.fetcher.get_type(pokemon, static_f.Fetcher.request_pokemon(pokemon))
-    
     @staticmethod
     def title_type(*types: str) -> str:
         '''Titles types properly.'''
 
         return "/".join(type.title() for type in types)
-    
-    @staticmethod
-    def title_pokemon(pokemon_name: str, *types: str) -> str:
-        '''Properly titles a Pokemon and its type.'''
-
-        return f"{pokemon_name.title()} - ({Weak.title_type(*types)})"
-
-    @staticmethod
-    def remove_special(type_name: str) -> list[str]:
-        '''Used for comparing Strings alphabetically without worrying about special characters.'''
-
-        return [c for c in type_name if c.isalpha()]
