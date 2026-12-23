@@ -142,42 +142,64 @@ All of her commands are as follows:
 
 # REPL
 
-Marnie has a REPL, so you can try her commands in your terminal without deploying the bot to production. I often use it for debugging.
+Marnie has a REPL, so you can use her in your terminal without Discord. I use it to try changes and find bugs before they reach the real bot.
 
 <img src="docs/repl-welcome.webp" alt="Marnie's REPL: a welcome box with Mochi, a round cream critter with pink ears and a smile, next to commands to try and recent commands, and an input box suggesting Pokemon, moves, and items for 'dex mor'" width="700">
 
-It needs two extra packages, which the live bot doesn't install. From the project's folder:
+You don't need a Discord token. It does need two extra packages, which the live bot doesn't install. From the project's folder:
 
 ```
 pip install -r requirements-dev.txt
 py -m repl.repl
 ```
 
-The little guy is Mochi. He naps while the REPL loads.
+The little guy is Mochi. He naps while the REPL loads, which takes a few seconds.
 
-It runs the same code as the Discord bot, so typos, aliases, and dex numbers work the same way, and she gives the same answers. You don't need a Discord token. The `!` is optional, so `dt morpeko` and `!dt morpeko` both work, and just `morpeko` does the same thing. Types work on their own too: `fire/water` is `!weak fire/water`.
+### Typing commands
+
+The `!` is optional, so `dt morpeko` and `!dt morpeko` both work. You can also leave the command out:
+
+| You type | You get |
+| --- | --- |
+| `morpeko`, `clear smog`, `leftovers` | The same as `!dt`. |
+| `fire/water` | The same as `!weak`. |
+| `pikchu` | "did you mean `dt pikachu`?" |
+
+Typos, aliases, and dex numbers work the same way as in Discord.
 
 <img src="docs/repl-types.webp" alt="The REPL correcting a typo in !dt and showing the matchups of fire/flying when only the types are typed, with each type in its own color" width="700">
 
-Suggestions show up while you type. Names you used recently come first. Press Tab to pick one, Esc to close them, or the up arrow to bring back past commands, even from the last time you ran it. You can also paste several commands at once, one on each line, and each one is shown above its answer.
+Suggestions show up while you type, and they fit the command. `!learn` suggests a Pokemon first and then moves, and `!ds` suggests types, tiers, moves, and abilities. Names you used recently come first.
 
 <img src="docs/repl-search.webp" alt="The REPL answering !ds and !learn, and suggesting moves that start with 'thu'" width="700">
 
-These commands work in the REPL:
-
-| Command | In the terminal |
+| Key | What it does |
 | --- | --- |
-| `!dt`, `!weak`, `!learn`, `!randmon` | The same text as in Discord, with types in their own colors. |
-| `!dex` | A card with type colors, stat bars, and the picture drawn in colored blocks. In a window under 72 characters wide, the picture is left out. |
-| `!ds` | The search results. Add `all` to see every one. |
-| `!sprite`, `!shiny`, `!art`, `!randsprite`, `!randart` | The picture, drawn in colored blocks. |
-| `!wtp` | Who's That Pokemon, with 30 seconds to guess. Press Ctrl+C to give up. |
-| `!pick` | One of your options, picked at random. |
-| `!help` | Everything that works in the REPL. `help ds` explains one command. |
+| Tab | Picks a suggestion. |
+| Esc | Closes the suggestions. |
+| Up arrow | Brings back past commands, even from the last time you ran it. |
+| Ctrl+C | Clears the line you're typing, or stops a command that is taking too long. |
+| Ctrl+D | Quits. |
 
-<img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its picture drawn in colored blocks, stat bars, and type matchups" width="700">
+You can paste several commands at once, one on each line, and each one is shown above its answer.
 
-The other commands need a Discord server or a running bot, so she'll tell you they don't work there.
+### Pictures in the terminal
+
+`!dex` is a card with type colors, stat bars, type matchups, and a picture:
+
+<img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its sprite drawn in colored blocks, stat bars, and type matchups" width="700">
+
+`!sprite`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw the picture on its own:
+
+<img src="docs/repl-sprite.webp" alt="Pikachu's sprite drawn in the terminal with colored blocks" width="700">
+
+`!wtp` works too. You have 30 seconds to guess, and Ctrl+C gives up:
+
+<img src="docs/repl-wtp.webp" alt="A round of Who's That Pokemon in the terminal, with a black silhouette on pink and a box to type a guess in" width="700">
+
+Pictures are made of half blocks (`▀`). Each character shows two pixels: the text color is the top one, and the background color is the bottom one. Small sprites are drawn at their real size, one block for each pixel. Ones that need to be a little smaller keep their solid colors, so they stay sharp, and bigger pictures are blended. In a window under 72 characters wide, the `!dex` card leaves its picture out.
+
+`!pick`, `!randmon`, and `!help` work as well, and `help ds` explains one command. The other commands need a Discord server or a running bot, so she'll tell you they don't work there.
 
 ### Debugging with it
 
@@ -189,16 +211,22 @@ The other commands need a Discord server or a running bot, so she'll tell you th
 | `/json` | Shows what PokeAPI sent back. `/json stats` shows one key, `/json stats.0` goes deeper, `/json 2` shows the second request, and `/json all` doesn't cut it short. |
 | `/time` | Turns a timer on or off, which shows how long each command took and how many PokeAPI requests it made. |
 | `/reload` | Restarts the REPL with your code changes. |
-| `/clear` | Clears the screen. |
-| `/exit` | Quits. `exit` and Ctrl+D work too. |
+| `/clear` | Clears the screen. `clear` works too. |
+| `/exit` | Quits. `exit` works too. |
 
-`/raw` and `/json` can also run a command first, like `/raw dex snom`. Ctrl+C stops a command that is taking too long, or clears the line you're typing. If a command crashes, you get the full error and the REPL keeps running.
+`/raw` and `/json` can also run a command first, like `/raw dex snom`. If a command crashes, you get the full error and the REPL keeps running.
 
 You can pipe commands in too:
 
 ```
 echo "dt snom" | py -m repl.repl
 ```
+
+### How it works
+
+The REPL doesn't have its own copy of her commands. It runs the bot's real ones and gives them a stand-in for Discord, which keeps each message instead of sending it. The REPL then draws those messages in the terminal, so when a command changes, the REPL's answer changes with it. Only `!wtp` and `!help` are written separately, because in Discord they wait for messages and button presses.
+
+It also keeps PokeAPI's responses to your last command, which is where `/json` gets its data. `/reload` closes the REPL and starts it again as a new process, so every file is loaded fresh.
 
 ### AI commands in the REPL
 

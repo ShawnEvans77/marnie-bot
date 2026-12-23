@@ -121,16 +121,27 @@ class Repl:
         self.console.print(bubble(Group(drawing, Text(name, DIM)) if name else drawing))
 
     def thumbnail(self, embed) -> bytes | None:
-        '''Downloads the picture on a card. The card is shown without one if that fails.'''
+        '''Downloads the picture on a card. The card is shown without one if that fails.
+        Pokemon get their sprite, because the official art turns to mush when it's this small.'''
 
         import requests
         from .look import PICTURE_CARD_WIDTH
+        from src.utils import dex
 
         if not embed.thumbnail.url or self.console.color_system is None or self.width < PICTURE_CARD_WIDTH:
             return None
+
+        url = embed.thumbnail.url
+        for response in self.last.responses if self.last else ():
+            try:
+                data = response.json()
+            except ValueError:
+                continue
+            if dex.art_url(data) == url: url = dex.sprite_url(data) or url
+
         try:
             with self.waiting("marnie is drawing..."):
-                response = requests.get(embed.thumbnail.url, timeout=10)
+                response = requests.get(url, timeout=10)
                 response.raise_for_status()
             return response.content
         except requests.RequestException:

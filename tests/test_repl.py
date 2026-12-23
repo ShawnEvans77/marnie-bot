@@ -131,6 +131,14 @@ def test_dex_is_a_card_with_stats_types_and_a_picture(repl, web):
     assert web["urls"][-1] == "https://example.test/snom.png"
 
 
+def test_cards_draw_the_sprite_instead_of_the_art(repl, web, monkeypatch):
+    art = {"official-artwork": {"front_default": "https://example.test/art.png"}}
+    monkeypatch.setitem(SNOM["sprites"], "other", art)
+    assert "▀" in repl.run("dex snom") and web["urls"][-1] == "https://example.test/snom.png"
+    monkeypatch.setitem(SNOM["sprites"], "front_default", None)
+    assert "▀" in repl.run("dex snom") and web["urls"][-1] == "https://example.test/art.png"
+
+
 def test_a_narrow_card_has_no_picture_and_fits(make_repl, web):
     text = make_repl(width=50).run("dex snom")
     assert "Snom • #872" in text and "▀" not in text
@@ -286,6 +294,19 @@ def test_an_odd_height_ends_in_half_a_row():
     picture = pictures.draw(png((3, 3)), 10, 10)
     assert picture.plain == "▀▀▀\n▀▀▀"
     assert picture.spans[-1].style.bgcolor is None
+
+
+def test_small_shrinks_keep_solid_colors():
+    red, blue = (255, 0, 0, 255), (0, 0, 255, 255)
+    image = Image.new("RGBA", (40, 40), red)
+    image.paste(blue, (20, 0, 40, 40))
+    data = io.BytesIO()
+    image.save(data, "PNG")
+
+    sharp = pictures.shrink(data.getvalue(), 31, 40)
+    assert sharp.size == (31, 31) and {color for _, color in sharp.getcolors()} == {red, blue}
+    blended = pictures.shrink(data.getvalue(), 15, 40)
+    assert blended.size == (15, 15) and len(blended.getcolors()) > 2
 
 
 def test_picture_messages(repl, make_repl):
