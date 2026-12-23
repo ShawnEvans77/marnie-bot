@@ -15,6 +15,7 @@ def no_real_keys(monkeypatch):
         raise AssertionError("tests must use a fake Claude client")
 
     monkeypatch.setattr("src.bot.marnie.load_dotenv", lambda: None)
+    monkeypatch.setattr("repl.terminal_bot.load_dotenv", lambda: None)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("DISCORD_ENV", raising=False)
     monkeypatch.setattr(anthropic, "AsyncAnthropic", refuse)

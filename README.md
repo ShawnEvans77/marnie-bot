@@ -54,6 +54,7 @@ py -m app.main
 If you would like to run the program's tests, do:
 
 ```
+pip install -r requirements-dev.txt
 python -m pytest
 ```
 
@@ -141,40 +142,75 @@ All of her commands are as follows:
 
 # REPL
 
-You can invoke Marnie's REPL by typing the following:
+Marnie has a REPL, so you can try her commands in your terminal without deploying the bot to production. I often use it for debugging.
+
+<img src="docs/repl-welcome.webp" alt="Marnie's REPL: a welcome box with Mochi, a round cream critter with pink ears and a smile, next to commands to try and recent commands, and an input box suggesting Pokemon, moves, and items for 'dex mor'" width="700">
+
+It needs two extra packages, which the live bot doesn't install. From the project's folder:
 
 ```
+pip install -r requirements-dev.txt
 py -m repl.repl
 ```
 
-This brings up a REPL where you can test commands without deploying the bot to production. I often use the REPL for debugging.
+The little guy is Mochi. He naps while the REPL loads.
+
+It runs the same code as the Discord bot, so typos, aliases, and dex numbers work the same way, and she gives the same answers. You don't need a Discord token. The `!` is optional, so `dt morpeko` and `!dt morpeko` both work, and just `morpeko` does the same thing. Types work on their own too: `fire/water` is `!weak fire/water`.
+
+<img src="docs/repl-types.webp" alt="The REPL correcting a typo in !dt and showing the matchups of fire/flying when only the types are typed, with each type in its own color" width="700">
+
+Suggestions show up while you type. Names you used recently come first. Press Tab to pick one, Esc to close them, or the up arrow to bring back past commands, even from the last time you ran it. You can also paste several commands at once, one on each line, and each one is shown above its answer.
+
+<img src="docs/repl-search.webp" alt="The REPL answering !ds and !learn, and suggesting moves that start with 'thu'" width="700">
+
+These commands work in the REPL:
+
+| Command | In the terminal |
+| --- | --- |
+| `!dt`, `!weak`, `!learn`, `!randmon` | The same text as in Discord, with types in their own colors. |
+| `!dex` | A card with type colors, stat bars, and the picture drawn in colored blocks. In a window under 72 characters wide, the picture is left out. |
+| `!ds` | The search results. Add `all` to see every one. |
+| `!sprite`, `!shiny`, `!art`, `!randsprite`, `!randart` | The picture, drawn in colored blocks. |
+| `!wtp` | Who's That Pokemon, with 30 seconds to guess. Press Ctrl+C to give up. |
+| `!pick` | One of your options, picked at random. |
+| `!help` | Everything that works in the REPL. `help ds` explains one command. |
+
+<img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its picture drawn in colored blocks, stat bars, and type matchups" width="700">
+
+The other commands need a Discord server or a running bot, so she'll tell you they don't work there.
+
+### Debugging with it
+
+<img src="docs/repl-dev.webp" alt="The REPL timing a command, then showing its raw Discord text and part of PokeAPI's JSON" width="700">
+
+| Command | What it does |
+| --- | --- |
+| `/raw` | Shows exactly what Discord would get from your last command, and how much of Discord's 2,000 character limit it uses. Embeds are shown as JSON. |
+| `/json` | Shows what PokeAPI sent back. `/json stats` shows one key, `/json stats.0` goes deeper, `/json 2` shows the second request, and `/json all` doesn't cut it short. |
+| `/time` | Turns a timer on or off, which shows how long each command took and how many PokeAPI requests it made. |
+| `/reload` | Restarts the REPL with your code changes. |
+| `/clear` | Clears the screen. |
+| `/exit` | Quits. `exit` and Ctrl+D work too. |
+
+`/raw` and `/json` can also run a command first, like `/raw dex snom`. Ctrl+C stops a command that is taking too long, or clears the line you're typing. If a command crashes, you get the full error and the REPL keeps running.
+
+You can pipe commands in too:
 
 ```
-************************************************************************
-Welcome to the Marnie REPL! <3
-Use this to test !dt and !weak without deploying the bot to production.
-
-Enter your prompt after the >>>. Type exit() to quit.
-
->>> !dt mega alakasham
-ummmm... "mega alakasham"? perhaps you meant alakazam-mega?
---------------------------------------------------
-**Alakazam-Mega** - **Dex #**: 65 | **Type:** _Psychic_ | **Weight:** 48.00 kg
-**HP**: 55 | **ATK**: 50 | **DEF**: 65 | **SP. ATK**: 175 | **SP. DEF**: 105 | **SPEED**: 150 | **BST**: 600
-**Ab. 1**: Trace
---------------------------------------------------
-
->>> !weak dragonair
-Dragonair - (Dragon):
-**Weaknesses:** Dragon, Fairy, Ice
-**Resistances:** Electric, Fire, Grass, Water
-**Immunities:** None
-
->>> exit()
-
-Thanks for using the Marnie REPL! <3
-************************************************************************
+echo "dt snom" | py -m repl.repl
 ```
+
+### AI commands in the REPL
+
+`!ask` and `!explain` are off by default, because they use your Anthropic API key and cost real money. To turn them on:
+
+```
+py -m repl.repl --ai
+```
+
+The key comes from .env, and her usual cooldown and limits still apply. The daily counts start over each time you start the REPL.
+
+Past commands, including questions, are saved in a file named .marnie_repl_history in your home folder. You can delete it at any time.
 
 ## Web app
 

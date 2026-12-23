@@ -1,0 +1,4 @@
+# Everything Marnie needs, plus what the REPL needs. The live bot only installs requirements.txt.
+-r requirements.txt
+rich
+prompt_toolkit
