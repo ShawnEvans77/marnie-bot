@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import replies from '../data/replies.json'
+import { art } from '../lib/links'
 import { DiscordWindow, Message } from './DiscordWindow'
 import { Markup } from './Markup'
 
@@ -20,11 +21,12 @@ export function TryHer({ avatar }: { avatar: string | null | undefined }) {
 
   return (
     <section className="mx-auto max-w-6xl px-5 sm:px-8">
-      <h2 className="text-4xl leading-tight sm:text-5xl">Ask about Marnie’s own team</h2>
+      <div className="grid gap-y-6 lg:grid-cols-[1fr_1.35fr] lg:grid-rows-[auto_1fr] lg:gap-x-12">
+        <h2 className="text-3xl leading-tight sm:text-4xl xl:text-[2.75rem]">ask about marnie’s team!</h2>
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
-        {/* On phones the chat comes first, so her reply shows up right above the buttons. */}
-        <div className="max-lg:order-last">
+        {/* On phones the chat comes first, so her reply shows up right above the buttons. On wide screens the
+            Pokémon stretch down to the bottom of the chat window. */}
+        <div className="max-lg:order-last lg:flex lg:flex-col">
           <div className="flex gap-x-7 border-b border-line" role="group" aria-label="Command">
             {commands.map((name) => (
               <button
@@ -38,7 +40,7 @@ export function TryHer({ avatar }: { avatar: string | null | undefined }) {
               </button>
             ))}
           </div>
-          <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label="Pokémon">
+          <div className="mt-4 grid grid-cols-3 gap-2 lg:grow lg:grid-cols-2 lg:grid-rows-3" role="group" aria-label="Pokémon">
             {replies.map((mon) => {
               const active = mon.name === latest.mon.name
               return (
@@ -46,8 +48,9 @@ export function TryHer({ avatar }: { avatar: string | null | undefined }) {
                   key={mon.name}
                   type="button"
                   aria-pressed={active}
+                  aria-label={title(mon.name)}
                   onClick={() => send(latest.command, mon)}
-                  className={`group rounded-2xl border-2 px-1 py-3 text-base transition-colors duration-150 ${active ? 'border-yell bg-dress-soft' : 'border-transparent hover:bg-dress-soft'}`}
+                  className={`group relative aspect-square rounded-2xl border-2 lg:aspect-auto transition-colors duration-150 ${active ? 'border-yell bg-dress' : 'border-transparent hover:bg-dress-soft'}`}
                 >
                   <img
                     src={`/pokemon/${mon.name}.webp`}
@@ -55,25 +58,31 @@ export function TryHer({ avatar }: { avatar: string | null | undefined }) {
                     height={360}
                     loading="lazy"
                     alt=""
-                    className="mx-auto mb-2 size-20 object-contain transition-transform duration-300 ease-settle group-hover:-translate-y-1 lg:size-28"
+                    className="absolute inset-0 size-full object-contain p-2 transition-transform duration-300 ease-settle group-hover:-translate-y-1"
                   />
-                  <span className={active ? 'font-semibold underline decoration-2 underline-offset-4' : ''}>{title(mon.name)}</span>
                 </button>
               )
             })}
           </div>
         </div>
 
-        <DiscordWindow count={latest.id}>
-          {chat.flatMap(({ id, at, command, mon }) => [
-            <Message key={`${id}-you`} from="you" at={at}>!{command} {mon.name}</Message>,
-            <Message key={`${id}-marnie`} from="marnie" at={at} avatar={avatar}>
-              {command === 'shiny'
-                ? <img src={mon.shiny} width={96} height={96} alt={`Shiny ${title(mon.name)}`} className="mt-1 size-24" />
-                : <Markup text={mon[command]} />}
-            </Message>,
-          ])}
-        </DiscordWindow>
+        <div className="flex min-w-0 flex-col lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="peek">
+            <img src={art.lean.src} width={art.lean.width} height={art.lean.height} loading="lazy" alt="Marnie leaning on the chat window with her arms folded, with Morpeko on her back" className="h-auto w-full" />
+          </div>
+          <div className="relative grid grow">
+            <DiscordWindow count={latest.id}>
+              {chat.flatMap(({ id, at, command, mon }) => [
+                <Message key={`${id}-you`} from="you" at={at}>!{command} {mon.name}</Message>,
+                <Message key={`${id}-marnie`} from="marnie" at={at} avatar={avatar}>
+                  {command === 'shiny'
+                    ? <img src={mon.shiny} width={96} height={96} alt={`Shiny ${title(mon.name)}`} className="mt-1 size-24" />
+                    : <Markup text={mon[command]} />}
+                </Message>,
+              ])}
+            </DiscordWindow>
+          </div>
+        </div>
       </div>
     </section>
   )

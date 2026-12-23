@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { moodOf, unchecked, type Bot, type Report } from '../lib/bots'
+import { moodOf, type Bot, type Report } from '../lib/bots'
 import { duration, number } from '../lib/format'
 import { explanation, headline } from '../lib/words'
-import { Deck } from './Deck'
 import { Morpeko } from './Morpeko'
 
 function useNow(every: number) {
@@ -48,20 +47,12 @@ function Facts({ report }: { report: Report }) {
   )
 }
 
-type Props = {
-  bots: Bot[]
-  selected: Bot | undefined
-  reports: Record<string, Report>
-  check: (bot: Bot) => void
-  select: (bot: Bot) => void
-  refresh: () => void
-}
+type Props = { bot: Bot | undefined; report: Report; refresh: () => void }
 
-export function StatusPanel({ bots, selected, reports, check, select, refresh }: Props) {
-  const report = (selected && reports[selected.name]) ?? unchecked
+export function StatusPanel({ bot, report, refresh }: Props) {
   const mood = moodOf(report)
 
-  if (!selected) {
+  if (!bot) {
     return (
       <section id="status" className="mx-auto max-w-6xl px-5 sm:px-8">
         <h2 className="text-4xl sm:text-5xl">No Marnie to check</h2>
@@ -85,7 +76,6 @@ export function StatusPanel({ bots, selected, reports, check, select, refresh }:
           {mood === 'failed' && <button type="button" onClick={refresh} className="button-quiet mt-5">Try again</button>}
         </div>
       </div>
-      {bots.length > 1 && <Deck bots={bots} selected={selected} reports={reports} check={check} select={select} />}
     </section>
   )
 }

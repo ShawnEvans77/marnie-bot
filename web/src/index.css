@@ -39,7 +39,6 @@
   --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
 
   --ease-settle: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-turn: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 @layer base {
@@ -152,16 +151,6 @@
   from { opacity: 0; transform: perspective(1100px) translateY(40px) rotateY(-24deg) rotate(7deg); }
 }
 
-/* The small cards. Face down until that Marnie has been checked. */
-.flip {
-  transform-style: preserve-3d;
-  transition: transform 600ms var(--ease-turn);
-}
-
-.flip[data-face='down'] { transform: rotateY(180deg); }
-.flip > * { backface-visibility: hidden; }
-.flip-back { transform: rotateY(180deg); }
-
 /* Morpeko turns around when its mood changes, and rocks while Marnie wakes up. */
 .mood { animation: mood 450ms var(--ease-settle); }
 .mood[data-waiting='true'] { animation: rock 1.6s ease-in-out infinite; transform-origin: 50% 95%; }
@@ -173,6 +162,40 @@
 @keyframes rock {
   0%, 100% { transform: rotate(-4deg); }
   50% { transform: rotate(4deg); }
+}
+
+/* Marnie leaning on the chat window. The window covers the flat bottom edge of the picture. */
+.peek {
+  width: min(88%, 20rem);
+  margin: 0 5% -1.75rem auto;
+  overflow: clip;
+}
+
+@supports (animation-timeline: view()) {
+  .peek img {
+    animation: peek linear both;
+    animation-timeline: view();
+    animation-range: entry 10% cover 40%;
+  }
+}
+
+@keyframes peek {
+  from { transform: translateY(45%) rotate(5deg); }
+}
+
+/* The cutout Marnie in "How this site works". She swings into place as you scroll to her. */
+.cutout { filter: drop-shadow(0 10px 14px rgb(33 21 25 / 0.25)); }
+
+@supports (animation-timeline: view()) {
+  .cutout {
+    animation: swing linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 45%;
+  }
+}
+
+@keyframes swing {
+  from { transform: translateY(70px) rotate(8deg); }
 }
 
 .reply { animation: reply 250ms var(--ease-settle); }

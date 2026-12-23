@@ -7,16 +7,15 @@ import { LeagueCard } from './components/LeagueCard'
 import { SelfHost } from './components/SelfHost'
 import { StatusPanel } from './components/StatusPanel'
 import { TryHer } from './components/TryHer'
-import { moodOf, parseBots, unchecked } from './lib/bots'
+import { moodOf, parseBots } from './lib/bots'
 import { links } from './lib/links'
-import { useMarnies } from './lib/useMarnies'
+import { useMarnie } from './lib/useMarnie'
 
-const bots = parseBots(import.meta.env.VITE_BOT_APIS)
+const [bot] = parseBots(import.meta.env.VITE_BOT_APIS)
 const menu = [['Status', '#status'], ['Commands', '#commands'], ['Self-host', '#self-host'], ['GitHub', links.github]]
 
 export default function App() {
-  const { selected, reports, check, select, refresh } = useMarnies(bots)
-  const report = (selected && reports[selected.name]) ?? unchecked
+  const { report, refresh } = useMarnie(bot)
   const avatar = report.status?.avatar_url
 
   return (
@@ -58,9 +57,9 @@ export default function App() {
         </section>
 
         <div className="space-y-28 pt-40 sm:space-y-36">
-          <StatusPanel bots={bots} selected={selected} reports={reports} check={check} select={select} refresh={refresh} />
+          <StatusPanel bot={bot} report={report} refresh={refresh} />
           <TryHer avatar={avatar} />
-          <Commands bot={selected} awake={moodOf(report) === 'online'} />
+          <Commands bot={bot} awake={moodOf(report) === 'online'} />
           <SelfHost />
           <About />
           <HowItWorks />

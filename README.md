@@ -191,7 +191,7 @@ py -m scripts.build_web_data
 
 ### Hosting it
 
-1. **The site, as a Static Site on Render (free).** Pick this repository, set the Root Directory to `web`, the Build Command to `npm ci && npm run build`, and the Publish Directory to `dist`. Then add `VITE_BOT_APIS`, a comma separated list of `name=url` pairs with one for each copy of the bot. The first one is checked by default. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com,marnie-bot-1=https://...`. It is read when the site is built, so redeploy after changing it.
+1. **The site, as a Static Site on Render (free).** Pick this repository, set the Root Directory to `web`, the Build Command to `npm ci && npm run build`, and the Publish Directory to `dist`. Then add `VITE_BOT_APIS`, the bot the site watches, written as `name=url`. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com`. If you list several, split by commas, only the first is used. It is read when the site is built, so redeploy after changing it.
 2. **The bot, as a Web Service on Render.** Add `WEB_ORIGINS` with the site's address, like `https://marnie-bot.onrender.com`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
 3. **An uptime monitor, like UptimeRobot.** Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
 
