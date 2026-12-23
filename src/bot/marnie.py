@@ -5,17 +5,29 @@ from .cogs import ALL_COGS
 from dotenv import load_dotenv
 import discord, logging, os
 
+def set_up_logs():
+    '''Logs to the console, which is what Render shows: what Marnie does, and any library's problems.'''
+
+    discord.utils.setup_logging(level=logging.WARNING)
+    logging.getLogger("src").setLevel(logging.INFO)
+
+
 class Marnie:
     '''The Marnie Class represents your Discord Bot. Its commands live in the cogs in src/bot/cogs/.'''
 
     def __init__(self):
         load_dotenv()
         self.token = os.getenv('DISCORD_ENV')
-        self.handler = logging.FileHandler(filename='discord.log', encoding='utf-8', mode='w')
         self.intents = discord.Intents.default()
         self.intents.message_content = True
         self.intents.members = True
-        self.bot = commands.Bot(command_prefix=command.prefix, intents=self.intents, help_command=None)
+        self.bot = commands.Bot(
+            command_prefix=command.prefix,
+            intents=self.intents,
+            help_command=None,
+            # Some commands repeat what people type, which must never ping a whole server or role.
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
+        )
         self.bot.setup_hook = self.load_cogs
 
         @self.bot.event
@@ -33,5 +45,6 @@ class Marnie:
     def start(self):
         '''Makes the bot to go online and start accepting commands.'''
 
+        set_up_logs()
         web_server.keep_alive(self.bot)
-        self.bot.run(self.token, log_handler=self.handler, log_level=logging.DEBUG)
+        self.bot.run(self.token, log_handler=None)

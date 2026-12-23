@@ -164,7 +164,8 @@ async def fetch_round() -> dict | None:
                         continue
                     image_bytes = await response.read()
 
-                return build_round(identifier, data["species"]["name"], image_bytes)
+                # Drawing is slow enough to hold up everyone else, so it runs in a worker thread.
+                return await asyncio.to_thread(build_round, identifier, data["species"]["name"], image_bytes)
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError, TypeError):
                 continue
 

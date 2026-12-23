@@ -25,7 +25,7 @@ matchups = {
     "fighting": {"normal": super_dmg, "ice": super_dmg, "poison": resist_dmg, "flying": resist_dmg, "psychic": resist_dmg,
                  "bug": resist_dmg, "rock": super_dmg, "ghost": no_dmg, "dark": super_dmg, "steel": super_dmg,
                  "fairy": resist_dmg},
-    "poison": {"grass": super_dmg, "poison": resist_dmg, "rock": resist_dmg, "ghost": resist_dmg, "steel": no_dmg,
+    "poison": {"grass": super_dmg, "poison": resist_dmg, "ground": resist_dmg, "rock": resist_dmg, "ghost": resist_dmg, "steel": no_dmg,
                "fairy": super_dmg},
     "ground": {"fire": super_dmg, "grass": resist_dmg, "electric": super_dmg, "poison": super_dmg, "flying": no_dmg,
                "bug": resist_dmg, "rock": super_dmg, "steel": super_dmg},

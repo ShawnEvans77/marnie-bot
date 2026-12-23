@@ -3,7 +3,8 @@
 A window is a plain dict (see empty_window) holding the last `limit` messages of one
 channel, plus running totals so neither command has to recount everything.'''
 
-from ..constants.output import wordcloud as wc, command
+from ..constants.output import wordcloud as wc, command, limits
+from .ranking import top_lines
 from .text import plural
 from collections import Counter, deque
 from io import BytesIO
@@ -11,8 +12,7 @@ from PIL import Image
 from wordcloud import WordCloud
 import discord, random, re
 
-MESSAGE_LIMIT = 10000
-TOP_CHATTER_COUNT = 3
+MESSAGE_LIMIT = limits.chat_messages
 STOPWORDS = wc.stopwords
 TOKEN_PATTERN = re.compile(r"[^\W\d_][^\W_]*(?:['\-][^\W_]+)*")
 BACKGROUND = "#1f1f28"
@@ -56,6 +56,7 @@ def empty_window() -> dict:
         "messages": deque(),
         "by_id": {},
         "newest_id": None,
+        "catch_up_from": None,
         "chatter_counts": Counter(),
         "message_counts": Counter(),
         "fallback_message_counts": Counter(),
@@ -151,6 +152,12 @@ def add_message(window: dict, message, limit: int = MESSAGE_LIMIT) -> bool:
     return True
 
 
+def sort_messages(window: dict):
+    '''Puts the window back in order, oldest first, after older messages were added late.'''
+
+    window["messages"] = deque(sorted(window["messages"], key=lambda entry: entry["id"]))
+
+
 def edit_message(window: dict, message):
     '''Replaces an edited message's words.'''
 
@@ -190,33 +197,13 @@ def word_counts(window: dict, member_id: int | None = None) -> Counter:
 
 
 def top_chatters_message(window: dict, name_for) -> str:
-    '''Formats the top chatters of a window.
+    '''Formats the top chatters of a window. name_for is explained in ranking.top_lines.'''
 
-    name_for maps a user id to a display name, or None for people who can't be found
-    (like members who left the server), who are skipped.'''
-
-    ranked = []
-
-    for user_id, message_count in window["chatter_counts"].most_common():
-        name = name_for(user_id)
-        if name is None:
-            continue
-
-        ranked.append((name, message_count))
-        if len(ranked) == TOP_CHATTER_COUNT:
-            break
-
-    if not ranked:
+    lines = top_lines(window["chatter_counts"], name_for, "message")
+    if not lines:
         return "nobody has chatted here yet..."
 
-    medals = ("🥇", "🥈", "🥉")
-    lines = [f"**top chatters** out of the last {plural(len(window['messages']), 'message')} here:"]
-
-    for place, (name, message_count) in enumerate(ranked):
-        medal = medals[place] if place < len(medals) else f"{place + 1}."
-        lines.append(f"{medal} **{discord.utils.escape_markdown(name.lower())}** - {plural(message_count, 'message')}")
-
-    return "\n".join(lines)
+    return "\n".join([f"**top chatters** out of the last {plural(len(window['messages']), 'message')} here:", *lines])
 
 
 def color_func(*args, random_state=None, **kwargs) -> str:

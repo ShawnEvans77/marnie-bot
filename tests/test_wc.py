@@ -208,3 +208,37 @@ def test_new_messages_update_a_warm_window(stats):
     asyncio.run(stats.on_message(message))
 
     assert cache["message_counts"] == Counter({"snom": 1})
+
+
+def test_messages_missed_during_an_outage_are_fetched_later():
+    stats = ChatStats(bot=None, message_limit=5)
+    channel = FakeChannel(10, [make_message(i, f"word{i}") for i in range(1, 4)])
+    asyncio.run(stats.refresh(channel))
+
+    asyncio.run(stats.on_disconnect())
+    channel.messages += [make_message(4, "word4"), make_message(5, "word5"), make_message(6, "word6")]
+    # Only the last one arrives live, after she reconnects. A second disconnect must not lose the spot.
+    wcount.add_message(stats.windows[10], channel.messages[-1], limit=5)
+    asyncio.run(stats.on_disconnect())
+
+    window = asyncio.run(stats.refresh(channel))
+
+    assert [entry["id"] for entry in window["messages"]] == [2, 3, 4, 5, 6]
+    assert window["message_counts"] == Counter({f"word{i}": 1 for i in range(2, 7)})
+    assert window["catch_up_from"] is None
+
+
+def test_a_failed_catch_up_is_tried_again(stats):
+    channel = FakeChannel(10, [make_message(1, "snom")])
+    asyncio.run(stats.refresh(channel))
+    asyncio.run(stats.on_disconnect())
+
+    async def broken_history(**kwargs):
+        raise ConnectionError
+        yield
+
+    channel.history = broken_history
+    with pytest.raises(ConnectionError):
+        asyncio.run(stats.refresh(channel))
+
+    assert stats.windows[10]["catch_up_from"] == 1

@@ -2,10 +2,11 @@ import asyncio
 from types import SimpleNamespace
 
 import discord
-import pytest
 
 from src.bot import help_menu
 from src.constants.output import help as h
+from .fakes import FakeCtx
+from src.constants.api import claude
 
 
 class FakeResponse:
@@ -22,17 +23,6 @@ class FakeMessage:
 
     async def edit(self, **kwargs):
         self.edits.append(kwargs)
-
-
-class FakeCtx:
-    def __init__(self, embed_links: bool):
-        self.me = SimpleNamespace()
-        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links))
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append((content, kwargs))
-        return FakeMessage()
 
 
 def documented_commands() -> list[str]:
@@ -122,11 +112,11 @@ def test_buttons_grey_out_on_timeout():
 
 def test_help_command_sends_the_menu(marnie):
     async def scenario():
-        ctx = FakeCtx(embed_links=True)
+        ctx = FakeCtx(embed_links=True, reply=FakeMessage())
         await marnie.bot.get_command("help")(ctx)
 
-        assert len(ctx.sent) == 1
-        content, kwargs = ctx.sent[0]
+        assert len(ctx.calls) == 1
+        content, kwargs = ctx.calls[0]
         menu = kwargs["view"]
         assert content is None
         assert isinstance(menu, help_menu.HelpMenu)
@@ -140,10 +130,16 @@ def test_help_command_sends_the_menu(marnie):
 
 def test_help_command_falls_back_to_text_without_embed_permission(marnie):
     async def scenario():
-        ctx = FakeCtx(embed_links=False)
+        ctx = FakeCtx(embed_links=False, reply=FakeMessage())
         await marnie.bot.get_command("help")(ctx)
 
-        assert [content for content, _ in ctx.sent] == help_menu.build_text_pages("!")
-        assert all(kwargs == {} for _, kwargs in ctx.sent)
+        assert [content for content, _ in ctx.calls] == help_menu.build_text_pages("!")
+        assert all(kwargs == {} for _, kwargs in ctx.calls)
 
     asyncio.run(scenario())
+
+
+def test_wait_a_minute_is_still_true():
+    '''The menu says "wait a minute" in words, so unlike the other limits it isn't filled in from the settings.'''
+
+    assert claude.shared_cooldown_seconds == 60

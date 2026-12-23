@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchStatus, isStatus, moodOf, parseBots } from './bots'
-import { savedCommands, search } from './commands'
+import { isCommandList, savedCommands, search } from './commands'
 import { duration } from './format'
 
 const bot = { name: 'a', url: 'https://a.example' }
@@ -66,4 +66,16 @@ it('searches names and descriptions', () => {
   expect(names('silhouette')).toEqual(['wtp'])
   expect(names('zzz')).toEqual([])
   expect(names('  ')).toHaveLength(25)
+})
+
+
+it('only trusts command lists with every field the page reads', () => {
+  const command = { name: 'dt', arguments: '', description: 'x', examples: ['!dt snom'] }
+  const list = (group: object) => ({ prefix: '!', groups: [{ title: 'x', blurb: 'y', ...group }] })
+  expect(isCommandList(savedCommands)).toBe(true)
+  expect(isCommandList(list({ commands: [command] }))).toBe(true)
+  expect(isCommandList(list({}))).toBe(false)
+  expect(isCommandList(list({ commands: [{ ...command, examples: undefined }] }))).toBe(false)
+  expect(isCommandList({ groups: list({ commands: [command] }).groups })).toBe(false)
+  expect(isCommandList(null)).toBe(false)
 })

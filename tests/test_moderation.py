@@ -1,11 +1,12 @@
 import asyncio
 import datetime
+from types import SimpleNamespace
 
-import discord
 import pytest
 
 from src.bot.cogs import moderation
 from src.bot.cogs.moderation import Moderation, discord_mute_preset, mute_duration
+from .fakes import FakeCtx, freeze_time
 
 
 NOW = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
@@ -13,12 +14,7 @@ NOW = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
 
 @pytest.fixture
 def frozen_now(monkeypatch):
-    class FrozenDatetime(datetime.datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return NOW
-
-    monkeypatch.setattr(moderation.datetime, "datetime", FrozenDatetime)
+    freeze_time(monkeypatch, moderation, NOW)
 
 
 def until(**kwargs):
@@ -49,14 +45,6 @@ def test_muted_command_duration_is_not_rounded(frozen_now):
     assert mute_duration(until(days=6, hours=23, minutes=58)) == "6 days, 23 hours, and 58 minutes"
 
 
-class FakeChannel:
-    def __init__(self):
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append((content, kwargs))
-
-
 class FakeMember:
     def __init__(self, timed_out_until=None):
         self.id = 42
@@ -69,10 +57,10 @@ class FakeMember:
 
 def announce(method, member):
     cog = Moderation(bot=None)
-    channel = FakeChannel()
+    channel = FakeCtx()
     cog.mute_announcement_channel = lambda guild, m: channel
     asyncio.run(getattr(cog, method)(member))
-    return channel.sent
+    return channel.calls
 
 
 def test_week_mute_announcement_is_rounded(frozen_now):
@@ -122,16 +110,9 @@ class FakeGuild:
         return next((m for m in self.members if m.id == member_id), None)
 
 
-class FakeCtx(FakeChannel):
-    def __init__(self, guild, author=None):
-        super().__init__()
-        self.guild = guild
-        self.author = author
-
-
 def run_command(marnie, name, ctx, **kwargs):
     asyncio.run(marnie.bot.get_command(name)(ctx, **kwargs))
-    return ctx.sent[0][0]
+    return ctx.sent[0]
 
 
 def mute(marnie, member, times=1):
@@ -222,13 +203,98 @@ def test_uptime(marnie, monkeypatch):
     cog = marnie.bot.get_cog("Utility")
     cog.started_at = NOW - datetime.timedelta(hours=2, minutes=5)
 
-    class FrozenDatetime(datetime.datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return NOW
-
-    monkeypatch.setattr(utility.datetime, "datetime", FrozenDatetime)
+    freeze_time(monkeypatch, utility, NOW)
 
     assert run_command(marnie, "uptime", FakeCtx(None)) == (
         f"i've been online for **2 hours and 5 minutes**! i was last turned on <t:{int(cog.started_at.timestamp())}:f>."
     )
+
+
+@pytest.fixture
+def unmuting(monkeypatch):
+    '''A Moderation cog whose timed unmutes don't really sleep. Returns it with who it announced and how long it slept.'''
+
+    cog = Moderation(bot=None)
+    announced, slept = [], []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        slept.append(delay)
+        await real_sleep(0)
+
+    async def announce_mute_cease(member):
+        announced.append(member)
+
+    monkeypatch.setattr(moderation.asyncio, "sleep", sleep)
+    cog.announce_mute_cease = announce_mute_cease
+    return cog, announced, slept
+
+
+def muted_member(guild_id=7, **left):
+    '''A muted member, whose server says (when asked again) that the mute is over.'''
+
+    member = FakeMember(until(**left))
+    unmuted = FakeMember()
+
+    async def fetch_member(member_id):
+        return unmuted
+
+    member.guild = SimpleNamespace(id=guild_id, members=[member], fetch_member=fetch_member)
+    return member, unmuted
+
+
+def test_unmute_is_announced_when_the_time_runs_out(frozen_now, unmuting):
+    cog, announced, slept = unmuting
+    member, unmuted = muted_member(minutes=5)
+
+    async def scenario():
+        cog.schedule_mute_cease(member)
+        await asyncio.gather(*cog.mute_cease_tasks.values())
+
+    asyncio.run(scenario())
+
+    assert slept == [300]
+    assert announced == [unmuted]
+    assert cog.mute_cease_tasks == {}
+
+
+def test_unmute_is_not_announced_if_the_mute_was_extended(frozen_now, unmuting):
+    cog, announced, _ = unmuting
+    member, still_muted = muted_member(minutes=5)
+    still_muted.timed_out_until = until(hours=1)
+
+    asyncio.run(cog.announce_mute_cease_after_timeout(member.guild, member.id, member.timed_out_until))
+
+    assert announced == []
+
+
+def test_unmuting_early_cancels_the_timed_announcement(frozen_now, unmuting):
+    cog, announced, _ = unmuting
+    member, _ = muted_member(minutes=5)
+
+    async def scenario():
+        cog.schedule_mute_cease(member)
+        task = cog.mute_cease_tasks[(7, 42)]
+        cog.cancel_mute_cease(member)
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+    assert announced == []
+    assert cog.mute_cease_tasks == {}
+
+
+def test_people_already_muted_at_startup_get_an_unmute_announcement(frozen_now, unmuting):
+    cog, announced, slept = unmuting
+    member, unmuted = muted_member(hours=1)
+    member.guild.members.append(FakeMember())  # Not muted.
+    cog.bot = SimpleNamespace(guilds=[member.guild])
+
+    async def scenario():
+        await cog.on_ready()
+        await asyncio.gather(*cog.mute_cease_tasks.values())
+
+    asyncio.run(scenario())
+
+    assert slept == [3600]
+    assert announced == [unmuted]

@@ -1,6 +1,12 @@
 '''Small text helpers.'''
 
 
+def shorten(text: str, limit: int = 100) -> str:
+    '''Cuts long text short with "...". For repeating what someone typed, so the reply always fits in one message.'''
+
+    return text if len(text) <= limit else text[:limit].rstrip() + "..."
+
+
 def plural(value: int, value_name: str) -> str:
     '''Useful for writing unit names with appropiate plurality.'''
 

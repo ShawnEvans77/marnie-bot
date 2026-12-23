@@ -2,17 +2,8 @@ import asyncio
 import subprocess
 import sys
 
-import pytest
+from .fakes import FakeCtx
 
-
-
-class FakeCtx:
-    def __init__(self, guild=None):
-        self.guild = guild
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append(content)
 
 
 def test_muted_in_dms_replies_instead_of_crashing(marnie):

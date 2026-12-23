@@ -1,8 +1,8 @@
 from discord.ext import commands
 from .. import help_menu
-from ..helpers import display_name, find_member, find_user
+from ..helpers import display_name, find_member, find_user, send_text
 from ...constants.output import command
-from ...utils.text import duration
+from ...utils.text import duration, shorten
 import random, datetime
 
 
@@ -34,7 +34,7 @@ class Utility(commands.Cog):
     @commands.command()
     async def pick(self, ctx, *, query: str = None):
         if query is not None:
-            await ctx.send(f"i randomly selected: {random.choice(query.split(',')).strip()}")
+            await send_text(ctx, f"i randomly selected: {random.choice(query.split(',')).strip()}")
         else:
             await ctx.send("how can i ``!pick`` from **no options**?\n\nremember, if you wanna use the ``!pick`` command, you type a set of comma separated values after ``!pick``. for example: ``!pick socks, shoes``")
 
@@ -46,7 +46,7 @@ class Utility(commands.Cog):
 
         user = find_member(ctx.guild, query) if ctx.guild is not None else find_user(self.bot.users, query)
         if user is None:
-            await ctx.send(f"i couldn't find anybody named \"{query}\"... check their spelling?")
+            await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
             return
 
         await ctx.send(f"**{display_name(user)}**'s discord id is ``{user.id}``.")

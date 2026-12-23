@@ -1,4 +1,6 @@
-# marnie 
+# marnie
+
+[![Tests](https://github.com/ShawnEvans77/marnie-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/ShawnEvans77/marnie-bot/actions/workflows/tests.yml)
 
 Marnie is a Discord bot for people who love Pokemon! I called her Marnie because who wouldn't want to be a part of Team Yell?
 
@@ -8,9 +10,11 @@ I try to keep her online as much as I can!
 
 ## Installation
 
-**The easiest way is her website: [marnie-bot.onrender.com](https://marnie-bot.onrender.com).** Press **Add to Discord**, pick your server, and you're done. You can also see if she's online and look through all of her commands there.
+**The easiest way is her website: [marnie-bot.onrender.com](https://marnie-bot.onrender.com).** Press **Add to Discord**, pick your server, and you're done. You can also see if she's online and look through all of her commands there, or try a few on her own team.
 
 [<img src="docs/website.webp" alt="Marnie's website, with an Add to Discord button and a card showing that she's online" width="800">](https://marnie-bot.onrender.com)
+
+<img src="docs/demo.webp" alt="The website's demo, where Marnie answers !dt grimmsnarl in a Discord-style chat next to six Pokemon to pick from" width="800">
 
 If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
@@ -50,8 +54,10 @@ py -m app.main
 If you would like to run the program's tests, do:
 
 ```
-pytest
+python -m pytest
 ```
+
+Some of the tests make real requests to PokeAPI. To skip those, do `python -m pytest -m "not network"`. GitHub runs all of them, plus the website's tests, on every push.
 
 ### AI answers (!ask, !explain, !comment, !settle, !review)
 
@@ -90,21 +96,34 @@ Here are some examples of what she can output:
 <img src="https://i.imgur.com/gLRHjVb.png">
 <img src="https://i.imgur.com/Zgz91u3.png">
 
+For more detail than !dt, there's !dex:
+
+<img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="600">
+
+You can ask her anything with !ask, or get a longer answer with !explain:
+
+<img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="700">
+
+And !wtp starts a round of Who's That Pokemon. She shows the picture on the left, and the one on the right once somebody gets it:
+
+<img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="500">
+
 ## Commands
 All of her commands are as follows:
 
+* !**help** - Shows all of these in Discord, with buttons to flip between pages.
 * !**dt** {query} - Returns information on a Pokemon, Pokemon ability, Pokemon item, or Pokemon move. Pokemon can be queried by their name or dex number.
 * !**dex** {query} - A more in-depth !dt, sent as an embed. For a Pokemon it shows the official artwork, dex entry, types, height, weight, abilities, base stats drawn as bars, weaknesses, resistances, immunities, egg groups, gender ratio, catch rate, and evolution line. It also works on abilities, items, and moves. Queries work exactly like !dt: names, dex numbers, aliases, and typos are all understood.
-* !**weak** {type} - Lists weaknesses, resistances, and immunities of a given type. You can query a dual type by sending two types seperated by slashes or commas to the command. For example, !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number.
+* !**weak** {type} - Lists weaknesses, resistances, and immunities of a given type. You can query a dual type by sending two types separated by slashes or commas to the command. For example, !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number.
 * !**weak** {pokemon} - Lists weaknesses, resistances, and immunities of a given Pokemon.
 * !**learn** {gen}, {pokemon}, {moves...} - Says whether a Pokemon can learn the given moves, and how, just like Pokemon Showdown's /learn. It reads Showdown's own learnsets, so it knows events, egg moves, Dream World moves, HM transfer limits, and moves only a pre-evolution learns. The gen is optional and defaults to Gen 9; Gens 3 to 9 are supported, along with "min source gen N". For example, !learn pikachu, surf or !learn gen4, pikachu, surf, volt tackle.
 * !**ds** {terms...} - Searches for Pokemon that fit every comma-separated term, just like Pokemon Showdown's /dexsearch, and sends the results as an embed. It reads Showdown's own Gen 9 data, so results match Showdown's. Terms can be a type, tier (singles, doubles, or a range like tier >= uu), color, move, ability, gen, resists, weak, recovery, zrecovery, priority, stat (like spe > 100 or atk = spa), weight, height, egg group, pivot, or restricted. Put ! in front of a term to exclude it, and split up to 3 alternatives with |. For example, !ds fire, ou or !ds water, spe > 100 or !ds !fire, roost | recover. Lists of more than 30 Pokemon are cut short to the first 10, like on Showdown. Add all to get every result: in a server Marnie sends the full list to your DMs, and in her DMs she sends it right there.
-* !**pick** {args...} - Selects a random option given a list of options.
+* !**pick** {options...} - Selects a random option given a list of options.
 * !**randmon** - Returns the information of a random Pokemon.
-* !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username or nickname.
-* !**wc** {query} - Sends a word cloud image from up to 10000 recent channel messages. Query can be a server username or nickname, and filters to that person's words inside the same 10000-message window.
+* !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username, nickname, or ping.
+* !**wc** {user} - Sends a word cloud image from up to 10000 recent channel messages. Add a username, nickname, or ping, and it filters to that person's words inside the same 10000-message window.
 * !**muted** - Lists all timed out server members and the amount of time they are timed out for.
-* !**mutecount** {user} - Says how many times a member was muted since Marnie last started. With no query, it counts your own mutes. With a query, it looks up a username or nickname.
+* !**mutecount** {user} - Says how many times a member was muted since Marnie last started. With no query, it counts your own mutes. With a query, it looks up a username, nickname, or ping.
 * !**topmute** - Lists the top 3 most muted members since Marnie last started. People who left the server are not counted.
 * !**uptime** - Says how long Marnie has been online, and when she was last turned on.
 * !**sprite** {pokemon} - Returns a Pokemon's sprite. Like !dt, you can query Pokemon by their name or dex number.
@@ -196,8 +215,6 @@ py -m scripts.build_web_data
 3. **An uptime monitor, like UptimeRobot.** Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
 
 To make Render use the health check too, open the service's Settings and set Health Check Path to `/health`. Know what that does first: Render [stops sending traffic](https://render.com/docs/health-checks) to a service that fails for 15 seconds and restarts it after 60. A restart can fix a stuck bot, but if Discord is rate limiting the server, Marnie will keep restarting and logging in again, and the website will say she didn't answer instead of explaining why. Leaving Render's path on `/` and only pointing the uptime monitor at `/health` avoids both.
-
-The site only contacts the Marnie you're watching. The others are checked when you press Check, because any request wakes a sleeping Render server and uses up its free hours.
 
 ## Motivation
 

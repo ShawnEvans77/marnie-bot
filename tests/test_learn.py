@@ -6,14 +6,7 @@ import pytest
 
 from scripts import build_learnsets
 from src.utils import learn as l
-
-
-class FakeCtx:
-    def __init__(self):
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append(content)
+from .fakes import FakeCtx
 
 
 def test_matches_showdowns_answer_for_pikachu_surf():

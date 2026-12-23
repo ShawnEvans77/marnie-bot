@@ -2,6 +2,7 @@ from ..constants.types import type_chart as tc, type_map as tm
 from ..constants.output import weak_res_imm
 from ..constants.structs import objects
 from src.utils import fetcher as static_f
+from src.utils.text import shorten
 
 class Weak:
     '''Utility class for finding a type's weaknesses, resistances, and immunities, in that order.'''
@@ -33,12 +34,12 @@ class Weak:
         answer = ""
         
         if closest_mon := objects.pokemon.close_match(sanitized_pokemon):
-            answer += f"i don't know what pokemon \"{orig_args[0]}\" is so i'll guess that you meant {closest_mon}\n\n"
+            answer += f"i don't know what pokemon \"{shorten(orig_args[0])}\" is so i'll guess that you meant {closest_mon}\n\n"
             return answer + self.get_weak_pokemon(closest_mon, *self.get_pokemon_type(closest_mon)[1])
 
         for i in range(num_args):
             if closest_type := objects.types.close_match(args[i]):
-                answer += f"i don't know what type \"{orig_args[i]}\" is so i'll guess that you meant {closest_type}\n"
+                answer += f"i don't know what type \"{shorten(orig_args[i])}\" is so i'll guess that you meant {closest_type}\n"
                 args[i] = closest_type
 
         answer += "\n" if len(answer) > 0 else ""
@@ -46,7 +47,7 @@ class Weak:
         if all(arg in tm.all_types for arg in args):
             return answer + self.get_weak(Weak.title_type(*args), *args)
                 
-        return "\n".join(f"i don't think \"{orig_arg}\" is a type or a pokemon... check your spelling?" for orig_arg in orig_args if orig_arg not in tm.all_types)
+        return "\n".join(f"i don't think \"{shorten(orig_arg)}\" is a type or a pokemon... check your spelling?" for orig_arg, arg in zip(orig_args, args) if arg not in tm.all_types)
     
     def match_dmg_type(self, type_1: str, dmg_type: float) -> list:
         '''Finds all the weaknesses and resistances of a single typed Pokemon.'''

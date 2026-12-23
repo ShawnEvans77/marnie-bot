@@ -2,6 +2,7 @@ from ..constants.api import urls, language
 from ..constants.output import aliases, formatters, nationalities, prefixes
 from ..constants.structs import objects
 from .dex import DexEntry, art_url, title
+from .text import shorten
 from collections.abc import Callable
 from typing import NamedTuple
 from requests.adapters import HTTPAdapter
@@ -193,6 +194,7 @@ class Fetcher:
 
         accuracy = objects.moves.get_accuracy(move)
         power = objects.moves.get_power(move)
+        pp = objects.moves.get_pp(move)
 
         json = response.json()
 
@@ -200,7 +202,7 @@ class Fetcher:
         answer += f"**{formatters.type}:** _{json['type']['name'].title()}_ | "
         answer += f"**Power**: {power if not pandas.isnull(power) else "-"} | "
         answer += f"**Accuracy**: {accuracy if not pandas.isnull(accuracy) else "-"} | "
-        answer += f"**PP**: {objects.moves.get_pp(move)} | "
+        answer += f"**PP**: {pp if not pandas.isnull(pp) else "-"} | "
         answer += f"**Category**: {json['damage_class']['name'].title()}"
 
         answer += "\n"
@@ -243,7 +245,7 @@ class Fetcher:
         if closest := objects.pokemon.close_match(mon_sanitized_query):
             return function_name(closest, Fetcher.get(urls.poke_url+closest))
 
-        return f"i don't think {original_query} is a pokemon... check your spelling?"
+        return f"i don't think {shorten(original_query)} is a pokemon... check your spelling?"
     
     def get_sprite(self, pokemon: str, response: requests.models.Response) -> list | str:
         '''Returns a URL to the sprite.'''
@@ -283,7 +285,7 @@ class Fetcher:
             associated = aliases.alias_map[query]
             return function(associated, Fetcher.get(urls.poke_url+associated))
         
-        if query.isnumeric():
+        if query.isdecimal():  # isnumeric() also accepts "²", which int() refuses.
             mon = objects.pokemon.by_number(query)
             return function(mon, Fetcher.get(urls.poke_url+mon)) if mon else None
                     
@@ -327,7 +329,7 @@ class Fetcher:
     def fuzzy(erroneous: str, correct: str) -> str:
         '''Message for an approximate string match.'''
 
-        return f"ummmm... \"{erroneous}\"? perhaps you meant {correct}?\n"
+        return f"ummmm... \"{shorten(erroneous)}\"? perhaps you meant {correct}?\n"
     
     @staticmethod
     def get_effect(json) -> str:
@@ -373,4 +375,4 @@ class Fetcher:
     def unknown(query: str) -> str:
         '''Message for a query that matches nothing.'''
 
-        return f"i don't know what \"{query}\" is... check your spelling?"
+        return f"i don't know what \"{shorten(query)}\" is... check your spelling?"

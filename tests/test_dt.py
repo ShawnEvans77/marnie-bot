@@ -1,8 +1,10 @@
+import pytest
 import src.constants.getters.get_objs as get_objs
 import src.constants.output.formatters as format
 
 f = get_objs.fetcher
 
+@pytest.mark.network
 def test_dt_pokemon():
     art = f.dt("galarian articuno")
     assert "Articuno-Galar" in art
@@ -27,19 +29,23 @@ def test_dt_pokemon():
     assert "Alakazam-Mega" in f.dt("mega alakasham")
     assert "Mewtwo-Mega-X" in f.dt("MEGA MEWTWO X")
 
+@pytest.mark.network
 def test_dt_item():
     assert "Poke Ball" in f.dt("poke-ball")
     assert f"**{format.generation}**: 9" in f.dt("tera shell")
     assert "ummmm... \"mold breakerrrrr\"? perhaps you meant mold-breaker?" in f.dt("mold breakerrrrr")
 
+@pytest.mark.network
 def test_dt_ability():
     assert "**Blaze**" in f.dt("blaze")
 
+@pytest.mark.network
 def test_dt_move():
     assert "Fishious Rend" in f.dt("fishious-rend")
     assert "Swords Dance" in f.dt("swords dance")
     assert "Mega Punch" in f.dt("mega-punch")
 
+@pytest.mark.network
 def test_dt_aliases():
     assert "**Lickitung**" in f.dt("eight")
     assert "**Lickilicky**" in f.dt("chooger")

@@ -2,16 +2,13 @@ from discord.ext import commands
 from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils
-import discord, logging, os
-
-try:
-    import anthropic
-except ImportError:  # The bot still runs without the AI commands.
-    anthropic = None
+from ...utils.text import duration
+import discord, asyncio, logging, os, sys
 
 log = logging.getLogger(__name__)
 
 NO_MENTIONS = discord.AllowedMentions.none()
+SOMETHING_WRONG = "something went wrong on my end... try again in a bit?"
 
 # Replies ping the person who used the command, and nobody else, even if the text names someone.
 REPLY_PING = discord.AllowedMentions(everyone=False, users=False, roles=False, replied_user=True)
@@ -33,17 +30,27 @@ LOOKUP_TOOL = {
 }
 
 
-def content_to_send_back(content) -> list:
-    '''The parts of a response to repeat to the API when answering its lookups.
+def make_client():
+    '''Makes the API client, or returns None if the anthropic library isn't installed.
 
-    When a fallback model took over partway, the API wants the first model's thinking and
-    tool calls from before the switch left out.'''
+    Importing the library takes seconds, so this runs in a worker thread and not when Marnie starts.'''
 
-    switch = max((index for index, block in enumerate(content) if block.type == "fallback"), default=0)
-    return [
-        block for index, block in enumerate(content)
-        if index >= switch or block.type in ("text", "fallback")
-    ]
+    try:
+        import anthropic
+    except ImportError:
+        return None
+
+    return anthropic.AsyncAnthropic()
+
+
+def text_of(response) -> str:
+    return "".join(block.text for block in response.content if block.type == "text")
+
+
+def cut_off_early(response) -> bool:
+    '''Returns whether the answer ran out of tokens before its <reply> began, leaving only Claude's draft.'''
+
+    return response.stop_reason == "max_tokens" and "<reply>" not in text_of(response)
 
 
 def answer_text(response) -> str | None:
@@ -55,7 +62,7 @@ def answer_text(response) -> str | None:
     if response.stop_reason == "refusal":
         return None
 
-    text = "".join(block.text for block in response.content if block.type == "text")
+    text = text_of(response)
     if "<reply>" in text:
         text = text.rpartition("<reply>")[2]
     return text.partition("</reply>")[0].strip() or None
@@ -63,6 +70,9 @@ def answer_text(response) -> str | None:
 
 def error_message(error: Exception) -> str:
     '''What Marnie says when the API call fails.'''
+
+    # The library is already loaded if it raised this error, so there is no need to import it here.
+    anthropic = sys.modules.get("anthropic")
 
     if anthropic is not None:
         message = str(getattr(error, "message", error)).lower()
@@ -76,7 +86,7 @@ def error_message(error: Exception) -> str:
         if isinstance(error, (anthropic.APIConnectionError, anthropic.InternalServerError)):
             return "i can't reach my brain right now... try again in a bit?"
 
-    return "something went wrong on my end... try again in a bit?"
+    return SOMETHING_WRONG
 
 
 def length_for(mode: str, request: str | None) -> str:
@@ -91,6 +101,14 @@ def length_for(mode: str, request: str | None) -> str:
         return persona.lengths[mode]
 
     return persona.exact_length.format(count=f"{count} sentence{'s' if count != 1 else ''}")
+
+
+def transcript_of(history, **options) -> str | None:
+    '''The recent chat as text, kept within the limits in claude.py.'''
+
+    return ask_utils.chat_transcript(
+        history, command.prefix, claude.history_max_characters, claude.history_max_message_characters, **options,
+    )
 
 
 async def say(ctx, content: str):
@@ -111,20 +129,34 @@ class Ask(commands.Cog):
     def __init__(self, bot: commands.Bot, client=None):
         self.bot = bot
         self.client = client
+        self.client_lock = asyncio.Lock()
         self.limits = {
             group: ask_utils.UsageLimits(limit["cooldown_seconds"], limit["per_user"], limit["total"], claude.command_limits)
             for group, limit in claude.limits.items()
         }
 
-    def get_client(self):
-        '''Makes the API client on first use, so the bot still starts without a key.'''
+    @commands.Cog.listener()
+    async def on_ready(self):
+        # Gets the slow part done before anyone asks something.
+        await self.get_client()
 
-        if self.client is None and anthropic is not None and os.getenv("ANTHROPIC_API_KEY"):
-            self.client = anthropic.AsyncAnthropic()
+    async def get_client(self):
+        '''Returns the API client, making it the first time. None if there is no key.'''
+
+        if self.client is None and os.getenv("ANTHROPIC_API_KEY"):
+            async with self.client_lock:
+                if self.client is None:
+                    self.client = await asyncio.to_thread(make_client)
+
         return self.client
 
     def limits_for(self, mode: str) -> ask_utils.UsageLimits:
         return self.limits[claude.groups[mode]]
+
+    def refund(self, ctx, mode: str):
+        '''Gives a use back when it didn't get an answer.'''
+
+        self.limits_for(mode).refund(ctx.author.id, mode)
 
     @commands.command()
     async def ask(self, ctx, *, question: str = None):
@@ -146,8 +178,7 @@ class Ask(commands.Cog):
             await say(ctx, "that message has no words for me to read...")
             return
 
-        if question and len(question) > claude.max_question_length:
-            await say(ctx, f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
+        if await self.too_long(ctx, question or ""):
             return
 
         if not await self.ready(ctx, "comment"):
@@ -201,12 +232,9 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = ask_utils.chat_transcript(
-            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
-            people=people, min_people=2,
-        )
+        transcript = transcript_of(history, people=people, min_people=2)
         if transcript is None:
-            self.limits_for("settle").refund(ctx.author.id, "settle")
+            self.refund(ctx, "settle")
             if people:
                 names = " and ".join(f"**{ask_utils.name_of(member)}**" for member in people)
                 await say(ctx, f"i don't see {names} both talking here recently... nothing to settle")
@@ -235,9 +263,7 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = ask_utils.chat_transcript(
-            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
-        )
+        transcript = transcript_of(history)
 
         prompt = persona.settle_described_instructions.format(asker=ask_utils.name_of(ctx.author))
         if pinged:
@@ -262,11 +288,9 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = ask_utils.chat_transcript(
-            history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
-        )
+        transcript = transcript_of(history)
         if transcript is None:
-            self.limits_for("review").refund(ctx.author.id, "review")
+            self.refund(ctx, "review")
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
@@ -300,7 +324,7 @@ class Ask(commands.Cog):
         try:
             history = [message async for message in ctx.channel.history(limit=claude.history_limit, before=ctx.message)]
         except discord.Forbidden:
-            self.limits_for(mode).refund(ctx.author.id, mode)
+            self.refund(ctx, mode)
             await say(ctx, "sorry, i'm not allowed to read this channel's message history...")
             return None
 
@@ -323,11 +347,7 @@ class Ask(commands.Cog):
             await say(ctx, f"ask me something! like ``{command.prefix}{mode} why is the sky blue?``")
             return
 
-        if len(question) > claude.max_question_length:
-            await say(ctx, f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
-            return
-
-        if not await self.ready(ctx, mode):
+        if await self.too_long(ctx, question) or not await self.ready(ctx, mode):
             return
 
         await self.reply(ctx, ask_utils.pings_to_names(question.strip(), ctx.message.mentions), mode, question)
@@ -335,7 +355,7 @@ class Ask(commands.Cog):
     async def ready(self, ctx, mode: str) -> bool:
         '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
 
-        if self.get_client() is None:
+        if await self.get_client() is None:
             await say(ctx, "i'm not set up to answer questions yet... the owner needs to add an api key 🖤")
             return False
 
@@ -359,7 +379,7 @@ class Ask(commands.Cog):
             *(used.seconds_left(ctx.author.id, claude.shared_cooldown_seconds) for used in self.limits.values()),
         )
         if wait > 0:
-            await say(ctx, f"slow down... try again in {ask_utils.wait_text(wait)} <3")
+            await say(ctx, f"slow down... try again in {duration(wait)} <3")
             return False
 
         limits.use(ctx.author.id, mode)
@@ -403,10 +423,9 @@ class Ask(commands.Cog):
                 return response
 
             lookups += 1
-            content = content_to_send_back(response.content)
-            results = [self.run_lookup(ctx, block) for block in content if block.type == "tool_use"]
+            results = [self.run_lookup(ctx, block) for block in response.content if block.type == "tool_use"]
             messages = messages + [
-                {"role": "assistant", "content": content},
+                {"role": "assistant", "content": response.content},
                 {"role": "user", "content": results},
             ]
 
@@ -429,7 +448,7 @@ class Ask(commands.Cog):
             try:
                 response = await self.answer(ctx, prompt, mode, request)
             except Exception as error:
-                self.limits_for(mode).refund(ctx.author.id, mode)
+                self.refund(ctx, mode)
                 log.exception("%s failed", mode)
                 await say(ctx, error_message(error))
                 return
@@ -441,6 +460,12 @@ class Ask(commands.Cog):
                 getattr(getattr(response, "stop_details", None), "category", None),
                 getattr(response, "_request_id", None),
             )
+
+        if cut_off_early(response):
+            self.refund(ctx, mode)
+            log.warning("%s ran out of tokens before its answer began", mode)
+            await say(ctx, SOMETHING_WRONG)
+            return
 
         text = answer_text(response)
         if text is None:

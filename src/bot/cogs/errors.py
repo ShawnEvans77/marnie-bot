@@ -1,6 +1,8 @@
 from discord.ext import commands
 import logging, requests
 
+log = logging.getLogger(__name__)
+
 
 def pokeapi_error_message(error: requests.RequestException) -> str:
     '''What Marnie says when a PokeAPI lookup fails.'''
@@ -29,5 +31,8 @@ class Errors(commands.Cog):
             await ctx.send(pokeapi_error_message(original))
             return
 
-        # Everything else is logged the same way discord.py does when there is no handler.
-        logging.getLogger("discord.ext.commands.bot").error("Ignoring exception in command %s", ctx.command, exc_info=error)
+        # Someone typing "!lol" is not a problem worth logging.
+        if isinstance(error, commands.CommandNotFound):
+            return
+
+        log.error("Ignoring exception in command %s", ctx.command, exc_info=error)

@@ -1,10 +1,11 @@
 from discord.ext import commands
 from ..helpers import display_name, find_member
-from ...utils.text import duration, plural
+from ...utils.ranking import top_lines
+from ...utils.text import duration, plural, shorten
 from collections import Counter
-import discord, asyncio, datetime
+import discord, asyncio, datetime, logging
 
-TOP_MUTED_COUNT = 3
+log = logging.getLogger(__name__)
 
 
 def is_timed_out(member: discord.Member) -> bool:
@@ -20,32 +21,13 @@ def mute_duration(timed_out_until: datetime.datetime) -> str:
 
 
 def top_muted_message(mute_counts: Counter, name_for) -> str:
-    '''Formats the most-muted members since Marnie last started.
+    '''Formats the most-muted members since Marnie last started. name_for is explained in ranking.top_lines.'''
 
-    mute_counts maps a member id to how many times they were muted. name_for maps a member id to a
-    display name, or None for people who can't be found (like members who left the server), who are skipped.'''
-
-    ranked = []
-
-    for member_id, count in mute_counts.most_common():
-        name = name_for(member_id)
-        if name is None:
-            continue
-
-        ranked.append((name, count))
-        if len(ranked) == TOP_MUTED_COUNT:
-            break
-
-    if not ranked:
+    lines = top_lines(mute_counts, name_for, "mute")
+    if not lines:
         return "nobody has been muted since i woke up. none to list! 😇"
 
-    medals = ("🥇", "🥈", "🥉")
-    lines = ["**most muted** since i woke up:"]
-
-    for place, (name, count) in enumerate(ranked):
-        lines.append(f"{medals[place]} **{discord.utils.escape_markdown(name.lower())}** - {plural(count, 'mute')}")
-
-    return "\n".join(lines)
+    return "\n".join(["**most muted** since i woke up:", *lines])
 
 
 DISCORD_MUTE_PRESETS = [
@@ -135,7 +117,7 @@ class Moderation(commands.Cog):
 
         member = ctx.author if query is None else find_member(ctx.guild, query)
         if member is None:
-            await ctx.send(f"i couldn't find anybody named \"{query}\"... check their spelling?")
+            await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
             return
 
         count = self.mute_counts.get(ctx.guild.id, Counter())[member.id]
@@ -272,6 +254,8 @@ class Moderation(commands.Cog):
     async def announce_mute_start(self, member: discord.Member):
         '''Announces that a member was timed out.'''
 
+        log.info("%s was muted for %s in %s", member, mute_duration(member.timed_out_until), member.guild)
+
         channel = self.mute_announcement_channel(member.guild, member)
         if channel is None:
             return
@@ -292,6 +276,8 @@ class Moderation(commands.Cog):
 
     async def announce_mute_cease(self, member: discord.Member):
         '''Announces that a member is no longer timed out.'''
+
+        log.info("%s is no longer muted in %s", member, member.guild)
 
         channel = self.mute_announcement_channel(member.guild, member)
         if channel is None:

@@ -1,7 +1,13 @@
 '''The words in Marnie's help menu.
 
 Each page has a title, an emoji, a short blurb, and its commands.
-Each command is (emoji, usage, description). Usage is written without the command prefix.'''
+Each command is (emoji, usage, description). Usage is written without the command prefix.
+Numbers come from the real settings, so the menu can't disagree with what Marnie does.'''
+
+from ..api import claude
+from . import limits
+
+questions, settles, reviews = (claude.limits[group]["per_user"] for group in ("questions", "settles", "reviews"))
 
 # Examples for the website, for commands whose descriptions don't show one. Written without the prefix.
 examples = {
@@ -41,13 +47,13 @@ pages = (
         "emoji": "🎀",
         "blurb": "games, chat stats, and server stuff!",
         "commands": (
-            ("❓", "wtp", "who's that pokemon! i show a silhouette, and the first person to type its name within 30 seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian."),
+            ("❓", "wtp", f"who's that pokemon! i show a silhouette, and the first person to type its name within {limits.wtp_seconds} seconds wins. forms don't matter, so \"landorus\" is right for landorus-therian."),
             ("🎯", "pick {options...}", "i pick one option at random. split them with commas, like ``!pick socks, shoes``."),
-            ("☁️", "wc {user}", "a word cloud from up to 10000 recent messages in this channel. add a username or nickname to see just that person's words."),
-            ("🏆", "top", "the top 3 chatters in this channel, out of up to 10000 recent messages. bots, commands, and people who left don't count."),
+            ("☁️", "wc {user}", f"a word cloud from up to {limits.chat_messages} recent messages in this channel. add a username or nickname to see just that person's words."),
+            ("🏆", "top", f"the top {limits.top_people} chatters in this channel, out of up to {limits.chat_messages} recent messages. bots, commands, and people who left don't count."),
             ("🔇", "muted", "everyone who is timed out, and for how much longer."),
             ("🔢", "mutecount {user}", "how many times someone was muted since i last woke up. with no name it's you, with a username or nickname it's them."),
-            ("🚨", "topmute", "the top 3 most muted people since i last woke up."),
+            ("🚨", "topmute", f"the top {limits.top_people} most muted people since i last woke up."),
             ("⏰", "uptime", "how long i've been online, and when i was last turned on."),
             ("🪪", "id {user}", "a discord id. with no name it's yours, with a username or nickname it's theirs."),
         ),
@@ -57,11 +63,11 @@ pages = (
         "emoji": "💭",
         "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
         "commands": (
-            ("💬", "ask {question}", "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day. after any command on this page, wait a minute before the next one."),
-            ("📝", "explain {question}", "like ``!ask``, but i go into more detail, about 8 sentences. you get 3 a day, and they count toward your 20 questions."),
+            ("💬", "ask {question}", f"ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get {questions} questions a day. after any command on this page, wait a minute before the next one."),
+            ("📝", "explain {question}", f"like ``!ask``, but i go into more detail, about 8 sentences. you get {claude.command_limits['explain']} a day, and they count toward your {questions} questions."),
             ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
-            ("⚖️", "settle {argument}", "i read the last 100 messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get 3 a day."),
-            ("🧐", "review {focus}", "i read the last 100 messages and give the chat a quick review in about 3 sentences, with a score out of 10. ask something, like ``!review who was the funniest?``, and i'll just answer that. you get 3 a day."),
+            ("⚖️", "settle {argument}", f"i read the last {claude.history_limit} messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get {settles} a day."),
+            ("🧐", "review {focus}", f"i read the last {claude.history_limit} messages and give the chat a quick review in about 3 sentences, with a score out of 10. ask something, like ``!review who was the funniest?``, and i'll just answer that. you get {reviews} a day."),
         ),
     },
 )

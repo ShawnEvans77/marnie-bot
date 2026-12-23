@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ import pytest
 from PIL import Image
 
 from src.utils import wtp_round as wtp
+from .fakes import FakeTyping
 
 
 def sprite_png(transparent: bool = True) -> bytes:
@@ -128,11 +130,6 @@ class FakeMessage:
         self.deleted = True
 
 
-class FakeTyping:
-    async def __aenter__(self): return None
-    async def __aexit__(self, *error): return False
-
-
 class FakeCtx:
     def __init__(self, delete_error: Exception | None = None, fail_on_send: int | None = None):
         self.channel = SimpleNamespace(id=1)
@@ -228,3 +225,46 @@ def test_wtp_without_a_pokemon_has_no_question_to_delete(marnie, monkeypatch):
 
     assert ctx.log == [("send", "sorry, i couldn't find a pokemon to show right now... try ``!wtp`` again in a bit?")]
     assert ctx.messages[0].deleted is False
+
+
+def test_pictures_are_drawn_off_the_event_loop(monkeypatch):
+    threads = []
+
+    class FakeResponse:
+        status = 200
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def json(self):
+            return {"species": {"name": "snom"}}
+
+        async def read(self):
+            return b"picture"
+
+    class FakeSession:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        def get(self, url):
+            return FakeResponse()
+
+    def build_round(identifier, species, image_bytes):
+        threads.append(threading.current_thread())
+        return {"name": species}
+
+    monkeypatch.setattr(wtp.aiohttp, "ClientSession", FakeSession)
+    monkeypatch.setattr(wtp, "image_url", lambda data: "https://example.com/snom.png")
+    monkeypatch.setattr(wtp, "build_round", build_round)
+
+    assert asyncio.run(wtp.fetch_round()) == {"name": "snom"}
+    assert threads and threads[0] is not threading.main_thread()

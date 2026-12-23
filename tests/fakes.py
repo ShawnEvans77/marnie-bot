@@ -1,0 +1,46 @@
+'''Stand-ins for Discord that the tests share.'''
+
+import datetime
+from types import SimpleNamespace
+
+
+class FakeTyping:
+    '''What ctx.typing() returns.'''
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+
+class FakeCtx:
+    '''A command's context. sent holds the text of each message, and calls holds (text, options) pairs.'''
+
+    def __init__(self, guild=None, author=None, embed_links: bool = True, reply=None):
+        self.guild = guild
+        self.author = author
+        self.command = None
+        self.me = SimpleNamespace()
+        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links))
+        self.calls = []
+        self.reply = reply
+
+    @property
+    def sent(self) -> list:
+        return [content for content, _ in self.calls]
+
+    async def send(self, content=None, **kwargs):
+        self.calls.append((content, kwargs))
+        return self.reply
+
+
+def freeze_time(monkeypatch, module, now: datetime.datetime):
+    '''Makes datetime.datetime.now() always return the same time in a module that uses `import datetime`.'''
+
+    class FrozenDatetime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(module.datetime, "datetime", FrozenDatetime)

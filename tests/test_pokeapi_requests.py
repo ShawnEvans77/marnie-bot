@@ -12,17 +12,9 @@ import src.constants.getters.get_objs as get_objs
 from src.bot.cogs.errors import pokeapi_error_message
 from src.constants.api import urls
 from src.utils.fetcher import Fetcher
+from .fakes import FakeCtx
 
 f = get_objs.fetcher
-
-
-class FakeCtx:
-    def __init__(self):
-        self.command = "dt"
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append(content)
 
 
 def http_error(status_code: int) -> requests.HTTPError:
@@ -54,6 +46,7 @@ def test_session_retries_once():
         assert set(retries.status_forcelist) == {502, 503, 504}
 
 
+@pytest.mark.network
 def test_get_returns_fresh_data_each_time():
     first = Fetcher.get(urls.poke_url + "snom")
     second = Fetcher.get(urls.poke_url + "snom")
@@ -62,6 +55,7 @@ def test_get_returns_fresh_data_each_time():
     assert first.json()["name"] == second.json()["name"] == "snom"
 
 
+@pytest.mark.network
 def test_get_raises_when_pokeapi_has_no_such_page():
     with pytest.raises(requests.HTTPError) as error:
         Fetcher.get(urls.poke_url + "definitely-not-a-pokemon")
@@ -70,6 +64,7 @@ def test_get_raises_when_pokeapi_has_no_such_page():
     assert pokeapi_error_message(error.value) == "sorry, pokeapi doesn't have any data on that one..."
 
 
+@pytest.mark.network
 def test_lookups_from_several_threads_at_once_all_succeed():
     queries = ["snom", "frosmoth", "morpeko", "garchomp", "mega alakazam", "swords dance", "blaze", "445"] * 2
 
@@ -104,13 +99,19 @@ def test_failed_lookup_tells_the_user(marnie):
 def test_other_errors_are_logged_and_not_sent(marnie, caplog):
     async def scenario():
         ctx = FakeCtx()
-        await marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandNotFound('Command "lol" is not found'))
+        await marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandInvokeError(KeyError("oops")))
         return ctx.sent
 
-    with caplog.at_level(logging.ERROR, logger="discord.ext.commands.bot"):
+    with caplog.at_level(logging.ERROR, logger="src"):
         assert asyncio.run(scenario()) == []
 
     assert "Ignoring exception in command" in caplog.text
+
+
+def test_unknown_commands_are_not_logged(marnie, caplog):
+    asyncio.run(marnie.bot.get_cog("Errors").on_command_error(FakeCtx(), commands.CommandNotFound('Command "lol" is not found')))
+
+    assert caplog.text == ""
 
 
 def test_dt_command_fails_with_a_message_when_pokeapi_is_down(marnie, monkeypatch):
@@ -165,3 +166,43 @@ def test_bot_keeps_running_while_a_lookup_waits(marnie, monkeypatch):
 
     assert sent == ["info on snom"]
     assert ticks >= 10
+
+
+class FakeResponse:
+    def __init__(self, data):
+        self.data = data
+
+    def json(self):
+        return self.data
+
+
+def move_response(effect: str) -> FakeResponse:
+    return FakeResponse({
+        "type": {"name": "normal"},
+        "damage_class": {"name": "status"},
+        "effect_entries": [{"effect": effect, "short_effect": effect, "language": {"name": "en"}}],
+        "effect_chance": None,
+    })
+
+
+def test_move_without_pp_shows_a_dash(monkeypatch):
+    monkeypatch.setattr(Fetcher, "get", staticmethod(lambda url: move_response("Hits.")))
+
+    assert "**PP**: - |" in f.dt("shadow rush")
+
+
+@pytest.mark.parametrize("command", ["dt", "dex"])
+def test_long_answers_are_sent_in_more_than_one_message(marnie, monkeypatch, command):
+    effect = "Makes a doll. " * 200
+    monkeypatch.setattr(Fetcher, "get", staticmethod(lambda url: move_response(effect)))
+    ctx = FakeCtx(embed_links=False)
+
+    asyncio.run(marnie.bot.get_command(command)(ctx, query="substitute"))
+
+    assert len(ctx.sent) == 2
+    assert all(len(piece) <= 2000 for piece in ctx.sent)
+    assert " ".join(ctx.sent).count("Makes a doll.") == 200
+
+
+def test_odd_digits_are_an_unknown_query():
+    assert "²" in f.dt("²")

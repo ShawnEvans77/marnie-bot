@@ -14,6 +14,7 @@ class FakeResponse:
         return self.data
 
 
+@pytest.mark.network
 @pytest.mark.parametrize('query, expected', [
     ('pikachu', [ART_URL + "25.png", "pikachu"]),
     ('25', [ART_URL + "25.png", "pikachu"]),
@@ -37,6 +38,7 @@ def test_art_missing(data: dict):
     assert f.get_art("snom", FakeResponse(data)) == "sorry, snom has no art right now"
 
 
+@pytest.mark.network
 def test_sprite_still_works_after_sharing_lookup_with_art():
     sprite_url = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
 

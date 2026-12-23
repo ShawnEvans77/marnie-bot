@@ -1,5 +1,6 @@
 from discord.ext import commands
 from .. import dex_embed, ds_embed
+from ..helpers import send_text
 from ...constants.getters import get_objs
 from ...constants.structs import objects
 from ...utils import dexsearch, learn
@@ -13,7 +14,6 @@ async def lookup(function, *args):
     while it waits for PokeAPI.'''
 
     return await asyncio.to_thread(function, *args)
-
 
 
 class Pokedex(commands.Cog):
@@ -53,7 +53,7 @@ class Pokedex(commands.Cog):
     @commands.command()
     async def dt(self, ctx, *, query: str = None):
         if query is not None:
-            await ctx.send(await lookup(get_objs.fetcher.dt, query))
+            await send_text(ctx, await lookup(get_objs.fetcher.dt, query))
         else:
             await ctx.send("how can i do ``!dt`` on **nothing**?\n\nyou have to send a query to ``!dt``, silly!\n\nremember, if you wanna use ``!dt``, you type !dt then a Pokemon, Pokemon move, Pokemon ability, or item. for example: ``!dt morpeko``.")
 
@@ -66,9 +66,9 @@ class Pokedex(commands.Cog):
         entry = await lookup(get_objs.fetcher.dex, query)
 
         if isinstance(entry, str):
-            await ctx.send(entry)
+            await send_text(ctx, entry)
         elif not ctx.channel.permissions_for(ctx.me).embed_links:
-            await ctx.send(entry.text)
+            await send_text(ctx, entry.text)
         else:
             await ctx.send(entry.note, embed=dex_embed.build_embed(entry))
 

@@ -1,5 +1,4 @@
 import asyncio
-from types import SimpleNamespace
 
 import discord
 import pytest
@@ -10,21 +9,12 @@ from src.bot import dex_embed
 from src.constants.output import dex as d
 from src.utils import dex
 from src.utils.fetcher import Fetcher
+from .fakes import FakeCtx
 
 f = get_objs.fetcher
 
 ART_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
 SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
-
-
-class FakeCtx:
-    def __init__(self, embed_links: bool = True):
-        self.me = SimpleNamespace()
-        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links))
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append((content, kwargs))
 
 
 def link(name: str, *evolves_to: dict) -> dict:
@@ -276,6 +266,7 @@ def test_long_text_is_cut_to_fit_discord():
 
 # ---------------------------------------------------------------- real lookups
 
+@pytest.mark.network
 def test_dex_pokemon():
     entry = f.dex("galarian articuno")
     embed = dex_embed.build_embed(entry)
@@ -312,6 +303,7 @@ def test_dex_pokemon():
     assert fits_discord_limits(embed)
 
 
+@pytest.mark.network
 @pytest.mark.parametrize('query, title, evolution', [
     ('garchomp', "Garchomp • #445", "Gible → Gabite → **Garchomp**"),
     ('445', "Garchomp • #445", "Gible → Gabite → **Garchomp**"),
@@ -331,6 +323,7 @@ def test_dex_finds_pokemon_the_same_way_dt_does(query: str, title: str, evolutio
     assert fits_discord_limits(embed)
 
 
+@pytest.mark.network
 def test_dex_fuzzy_match_keeps_the_note_out_of_the_embed():
     entry = f.dex("diance")
 
@@ -344,6 +337,7 @@ def test_dex_unknown_query():
     assert f.dex("1026") == "i don't know what \"1026\" is... check your spelling?"
 
 
+@pytest.mark.network
 def test_dex_move():
     embed = dex_embed.build_embed(f.dex("quick attack"))
 
@@ -363,12 +357,14 @@ def test_dex_move():
     assert fits_discord_limits(embed)
 
 
+@pytest.mark.network
 def test_dex_status_move_has_dashes_for_power_and_accuracy():
     embed = dex_embed.build_embed(f.dex("swords dance"))
 
     assert (fields(embed)["power"], fields(embed)["accuracy"], fields(embed)["priority"]) == ("-", "-", "0")
 
 
+@pytest.mark.network
 def test_dex_ability():
     embed = dex_embed.build_embed(f.dex("blaze"))
     holders = next(value for name, value in fields(embed).items() if name.startswith("pokemon with it ("))
@@ -380,6 +376,7 @@ def test_dex_ability():
     assert fits_discord_limits(embed)
 
 
+@pytest.mark.network
 def test_dex_item():
     embed = dex_embed.build_embed(f.dex("leftovers"))
 
@@ -391,10 +388,12 @@ def test_dex_item():
     assert fits_discord_limits(embed)
 
 
+@pytest.mark.network
 def test_dex_long_ability_fits_discord_limits():
     assert fits_discord_limits(dex_embed.build_embed(f.dex("mold breaker")))
 
 
+@pytest.mark.network
 def test_dex_survives_losing_the_species_and_evolution_requests(monkeypatch):
     '''Only the Pokemon itself is needed. If the extra requests fail, their parts are left out.'''
 
@@ -417,6 +416,7 @@ def test_dex_survives_losing_the_species_and_evolution_requests(monkeypatch):
     assert embed.thumbnail.url == ART_URL + "445.png"
 
 
+@pytest.mark.network
 def test_dex_survives_losing_only_the_evolution_request(monkeypatch):
     real_get = Fetcher.get
 
@@ -447,35 +447,38 @@ def test_dex_still_fails_when_the_pokemon_itself_cant_be_fetched(monkeypatch):
 
 # ---------------------------------------------------------------- the command
 
+@pytest.mark.network
 def test_dex_command_sends_an_embed(marnie):
     ctx = FakeCtx()
 
     asyncio.run(marnie.bot.get_command("dex")(ctx, query="snom"))
 
-    assert len(ctx.sent) == 1
-    content, kwargs = ctx.sent[0]
+    assert len(ctx.calls) == 1
+    content, kwargs = ctx.calls[0]
     assert content is None
     assert list(kwargs) == ["embed"]
     assert kwargs["embed"].title == "Snom • #872"
     assert fields(kwargs["embed"])["evolution line"] == "**Snom** → Frosmoth"
 
 
+@pytest.mark.network
 def test_dex_command_says_what_it_guessed_above_the_embed(marnie):
     ctx = FakeCtx()
 
     asyncio.run(marnie.bot.get_command("dex")(ctx, query="mega alakasham"))
 
-    content, kwargs = ctx.sent[0]
+    content, kwargs = ctx.calls[0]
     assert content == "ummmm... \"mega alakasham\"? perhaps you meant alakazam-mega?"
     assert kwargs["embed"].title == "Alakazam-Mega • #65"
 
 
+@pytest.mark.network
 def test_dex_command_falls_back_to_dt_text_without_embed_permission(marnie):
     ctx = FakeCtx(embed_links=False)
 
     asyncio.run(marnie.bot.get_command("dex")(ctx, query="snom"))
 
-    assert ctx.sent == [(f.dt("snom"), {})]
+    assert ctx.calls == [(f.dt("snom"), {})]
 
 
 def test_dex_command_with_an_unknown_query(marnie):
@@ -483,7 +486,7 @@ def test_dex_command_with_an_unknown_query(marnie):
 
     asyncio.run(marnie.bot.get_command("dex")(ctx, query="qwertyuiopasdf"))
 
-    assert ctx.sent == [("i don't know what \"qwertyuiopasdf\" is... check your spelling?", {})]
+    assert ctx.calls == [("i don't know what \"qwertyuiopasdf\" is... check your spelling?", {})]
 
 
 def test_dex_command_with_no_query(marnie):
@@ -491,6 +494,6 @@ def test_dex_command_with_no_query(marnie):
 
     asyncio.run(marnie.bot.get_command("dex")(ctx, query=None))
 
-    assert len(ctx.sent) == 1
-    assert ctx.sent[0][0].startswith("how can i do ``!dex`` on **nothing**?")
-    assert ctx.sent[0][1] == {}
+    assert len(ctx.calls) == 1
+    assert ctx.calls[0][0].startswith("how can i do ``!dex`` on **nothing**?")
+    assert ctx.calls[0][1] == {}

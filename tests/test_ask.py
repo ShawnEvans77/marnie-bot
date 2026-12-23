@@ -1,18 +1,22 @@
 import asyncio
+import subprocess
+import sys
+import threading
 import datetime
 from types import SimpleNamespace
 
 import discord
 import pytest
 
-from src.bot.cogs.ask import REPLY_PING, Ask, answer_text, content_to_send_back, length_for
+from src.bot.cogs.ask import REPLY_PING, Ask, answer_text, length_for
 from src.constants.api import claude
 from src.constants.output import persona
 from src.utils.ask import (
     UsageLimits, chat_transcript, has_words, look_up_members, lowercase_outside_code, member_list, pinged_people,
     only_asks_for_length, sentences_asked_for,
-    pings_to_names, split_message, wait_text,
+    pings_to_names, split_message,
 )
+from .fakes import FakeCtx, FakeTyping
 
 
 class Clock:
@@ -211,7 +215,7 @@ def test_a_requested_length_replaces_the_usual_one():
 def test_every_ai_command_listens_to_a_requested_length(name, option):
     cog, messages = make_cog(response("ok"))
     original = SimpleNamespace(id=7, author=GARY, content="eevee is best")
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")], reference=reply_to(original))
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")], reference=reply_to(original))
 
     asyncio.run(getattr(cog, name).callback(cog, ctx, **{option: "is gary right? in 2 sentences"}))
 
@@ -236,7 +240,7 @@ def test_only_asks_for_length(text, expected):
 def test_a_length_alone_is_not_a_question():
     for name, usual in (("review", persona.review_instructions), ("settle", persona.settle_instructions)):
         cog, messages = make_cog(response("ok"))
-        ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+        ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
         asyncio.run(getattr(cog, name).callback(cog, ctx, query="in 2 sentences"))
 
         prompt = messages.calls[0]["messages"][0]["content"]
@@ -246,7 +250,7 @@ def test_a_length_alone_is_not_a_question():
 
 def test_a_question_for_review_is_only_answered():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
     asyncio.run(cog.review.callback(cog, ctx, query="who was the funniest?"))
 
     prompt = messages.calls[0]["messages"][0]["content"]
@@ -258,16 +262,9 @@ def test_a_question_for_review_is_only_answered():
 def test_chat_commands_explain_the_reply_quotes():
     for name, query in (("settle", None), ("settle", "is ash right?"), ("review", None)):
         cog, messages = make_cog(response("ok"))
-        ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+        ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
         asyncio.run(getattr(cog, name).callback(cog, ctx, query=query))
         assert persona.chat_note in messages.calls[0]["messages"][0]["content"]
-
-
-def test_wait_text():
-    assert wait_text(45) == "45 seconds"
-    assert wait_text(60) == "1 minute"
-    assert wait_text(570) == "9 minutes and 30 seconds"
-    assert wait_text(0) == "1 second"
 
 
 def response(text, stop_reason="end_turn"):
@@ -306,14 +303,6 @@ class FakeMessages:
         return self.reply
 
 
-class FakeTyping:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *args):
-        return False
-
-
 class FakeChannel:
     def __init__(self, history=(), stored=()):
         self.recent = list(history)
@@ -329,23 +318,21 @@ class FakeChannel:
             yield item
 
 
-class FakeCtx:
+class FakeAskCtx(FakeCtx):
     def __init__(self, author=ASH, mentions=(), history=(), reference=None, stored=()):
-        self.author = author
+        super().__init__(SimpleNamespace(members=[ASH, GARY, OTHER]), author)
         self.me = person(99, "Marnie")
-        self.guild = SimpleNamespace(members=[ASH, GARY, OTHER])
         self.channel = FakeChannel(history, stored)
         self.message = SimpleNamespace(mentions=list(mentions), reference=reference, to_reference=self.to_reference)
-        self.sent = []
-        self.options = []
+
+    @property
+    def options(self) -> list:
+        return [options for _, options in self.calls]
 
     @staticmethod
     def to_reference(fail_if_not_exists=True):
         return SimpleNamespace(command_message=True, fail_if_not_exists=fail_if_not_exists)
 
-    async def send(self, content=None, **kwargs):
-        self.sent.append(content)
-        self.options.append(kwargs)
 
     def typing(self):
         return FakeTyping()
@@ -358,7 +345,7 @@ def make_cog(reply):
 
 def test_ask_sends_marnies_answer_in_lowercase():
     cog, messages = make_cog(response("The Sky Is Blue Because Of Rayleigh Scattering <3"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="why is the sky blue?"))
 
@@ -372,13 +359,13 @@ def test_ask_sends_marnies_answer_in_lowercase():
 
 def test_explain_asks_for_more_detail():
     cog, messages = make_cog(response("ok"))
-    asyncio.run(cog.explain.callback(cog, FakeCtx(), question="how do magnets work?"))
+    asyncio.run(cog.explain.callback(cog, FakeAskCtx(), question="how do magnets work?"))
     assert persona.lengths["explain"] in messages.calls[0]["messages"][0]["content"]
 
 
 def test_cooldown_stops_a_second_question():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="one"))
     asyncio.run(cog.ask.callback(cog, ctx, question="two"))
@@ -392,7 +379,7 @@ def test_any_ai_command_starts_the_cooldown_for_all_of_them():
     clock = Clock()
     for limits in cog.limits.values():
         limits.clock = clock
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
@@ -415,8 +402,8 @@ def test_any_ai_command_starts_the_cooldown_for_all_of_them():
 
 def test_cooldown_is_per_person():
     cog, messages = make_cog(response("ok"))
-    asyncio.run(cog.ask.callback(cog, FakeCtx(), question="hi"))
-    asyncio.run(cog.ask.callback(cog, FakeCtx(author=GARY), question="hi"))
+    asyncio.run(cog.ask.callback(cog, FakeAskCtx(), question="hi"))
+    asyncio.run(cog.ask.callback(cog, FakeAskCtx(author=GARY), question="hi"))
     assert len(messages.calls) == 2
 
 
@@ -428,7 +415,7 @@ def ask_many(cog, ctx, name, times):
 
 def test_explain_has_its_own_limit_inside_the_shared_one():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     ask_many(cog, ctx, "explain", 6)
     assert len(messages.calls) == 3
@@ -441,7 +428,7 @@ def test_explain_has_its_own_limit_inside_the_shared_one():
 
 def test_ask_can_use_up_the_questions_before_explain():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     ask_many(cog, ctx, "ask", 20)
     ask_many(cog, ctx, "explain", 1)
@@ -452,7 +439,7 @@ def test_ask_can_use_up_the_questions_before_explain():
 
 def test_failed_explains_are_given_back():
     cog, messages = make_cog(RuntimeError("boom"))
-    ask_many(cog, FakeCtx(), "explain", 6)
+    ask_many(cog, FakeAskCtx(), "explain", 6)
     assert len(messages.calls) == 6
 
 
@@ -471,7 +458,7 @@ def test_command_limit_is_per_person_and_resets_each_day():
 
 def test_failed_call_is_refunded():
     cog, _ = make_cog(RuntimeError("boom"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
 
@@ -482,7 +469,7 @@ def test_failed_call_is_refunded():
 
 def test_malformed_lookup_is_refunded_and_never_sent():
     cog, messages = make_cog(response("<reply>ash is", stop_reason="schema_enforcement_failed"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="who is ash?"))
 
@@ -499,7 +486,7 @@ def test_refusal_logs_its_category_but_not_the_question(caplog, details, categor
     refused = response("", stop_reason="refusal")
     refused.stop_details = details
     cog, _ = make_cog(refused)
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="my secret question"))
 
@@ -522,7 +509,7 @@ def is_reply(options) -> bool:
 
 def test_answer_replies_to_the_asker_and_pings_only_them():
     cog, _ = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
 
@@ -535,7 +522,7 @@ def test_answer_replies_to_the_asker_and_pings_only_them():
 
 def test_long_answer_replies_with_its_first_piece_only():
     cog, _ = make_cog(response(("word " * 500 + "\n\n") * 2))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
 
@@ -548,7 +535,7 @@ def test_long_answer_replies_with_its_first_piece_only():
 
 def test_refusals_and_usage_messages_reply_too():
     cog, _ = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question=None))
     asyncio.run(cog.ask.callback(cog, ctx, question="one"))
@@ -562,7 +549,7 @@ def test_refusals_and_usage_messages_reply_too():
 def test_ask_without_key_says_so(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     cog = Ask(bot=None)
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
 
@@ -572,7 +559,7 @@ def test_ask_without_key_says_so(monkeypatch):
 def test_settle_between_asker_and_one_tagged_person():
     cog, messages = make_cog(response("Gary Wins"))
     history = [message(ASH, "fire beats grass"), message(GARY, "water beats fire though")]
-    ctx = FakeCtx(mentions=[GARY], history=history)
+    ctx = FakeAskCtx(mentions=[GARY], history=history)
 
     asyncio.run(cog.settle.callback(cog, ctx, query="<@2>"))
 
@@ -584,7 +571,7 @@ def test_settle_between_asker_and_one_tagged_person():
 def test_settle_with_nobody_tagged_reads_everyone():
     cog, messages = make_cog(response("Brock Is Right"))
     history = [message(ASH, "fire beats grass"), message(OTHER, "rock beats fire"), message(BOT, "beep")]
-    ctx = FakeCtx(history=history)
+    ctx = FakeAskCtx(history=history)
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
 
@@ -601,7 +588,7 @@ def test_settle_with_nobody_tagged_reads_everyone():
 def test_settle_with_tags_focuses_on_them():
     cog, messages = make_cog(response("ok"))
     history = [message(ASH, "fire beats grass"), message(OTHER, "who cares"), message(GARY, "water beats fire")]
-    ctx = FakeCtx(mentions=[ASH, GARY], history=history)
+    ctx = FakeAskCtx(mentions=[ASH, GARY], history=history)
 
     asyncio.run(cog.settle.callback(cog, ctx, query="<@1> <@2>"))
 
@@ -612,7 +599,7 @@ def test_settle_with_tags_focuses_on_them():
 
 def test_settle_with_one_person_talking_is_refunded():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(ASH, "hello?"), message(ASH, "anyone?")])
+    ctx = FakeAskCtx(history=[message(ASH, "hello?"), message(ASH, "anyone?")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
 
@@ -627,7 +614,7 @@ def test_settle_has_its_own_limits():
     for limits in cog.limits.values():
         limits.clock = clock
     history = [message(ASH, "a"), message(GARY, "b")]
-    ctx = FakeCtx(history=history)
+    ctx = FakeAskCtx(history=history)
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
@@ -643,7 +630,7 @@ def test_settle_has_its_own_limits():
 
 def test_settle_daily_limit_message():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
     cog.limits["settles"].user_counts[ASH.id] = claude.limits["settles"]["per_user"]
     cog.limits["settles"].day = cog.limits["settles"].today()
 
@@ -655,7 +642,7 @@ def test_settle_daily_limit_message():
 
 def test_review_reads_the_chat():
     cog, messages = make_cog(response("Solid Chat, 7/10"))
-    ctx = FakeCtx(history=[message(ASH, "good morning"), message(GARY, "!dt eevee"), message(OTHER, "morning!")])
+    ctx = FakeAskCtx(history=[message(ASH, "good morning"), message(GARY, "!dt eevee"), message(OTHER, "morning!")])
 
     asyncio.run(cog.review.callback(cog, ctx))
 
@@ -669,7 +656,7 @@ def test_review_reads_the_chat():
 
 def test_review_with_empty_chat_is_refunded():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(BOT, "beep")])
+    ctx = FakeAskCtx(history=[message(BOT, "beep")])
 
     asyncio.run(cog.review.callback(cog, ctx))
 
@@ -680,7 +667,7 @@ def test_review_with_empty_chat_is_refunded():
 
 def test_review_cooldown_is_one_minute():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(GARY, "hi")])
+    ctx = FakeAskCtx(history=[message(GARY, "hi")])
 
     asyncio.run(cog.review.callback(cog, ctx))
     asyncio.run(cog.review.callback(cog, ctx))
@@ -696,7 +683,7 @@ def reply_to(original):
 def test_comment_on_a_replied_message():
     cog, messages = make_cog(response("Hot Take But Fair"))
     original = SimpleNamespace(id=7, author=GARY, content="eevee is the best starter")
-    ctx = FakeCtx(reference=reply_to(original))
+    ctx = FakeAskCtx(reference=reply_to(original))
 
     asyncio.run(cog.comment.callback(cog, ctx, question=None))
 
@@ -711,7 +698,7 @@ def test_comment_on_a_replied_message():
 def test_comment_passes_the_question_along():
     cog, messages = make_cog(response("ok"))
     original = SimpleNamespace(id=7, author=GARY, content="eevee is the best starter")
-    ctx = FakeCtx(reference=reply_to(original))
+    ctx = FakeAskCtx(reference=reply_to(original))
 
     asyncio.run(cog.comment.callback(cog, ctx, question="is he right?"))
 
@@ -721,7 +708,7 @@ def test_comment_passes_the_question_along():
 def test_comment_fetches_an_uncached_message():
     cog, messages = make_cog(response("ok"))
     original = SimpleNamespace(id=7, author=GARY, content="fetched")
-    ctx = FakeCtx(reference=SimpleNamespace(resolved=None, message_id=7), stored=[original])
+    ctx = FakeAskCtx(reference=SimpleNamespace(resolved=None, message_id=7), stored=[original])
 
     asyncio.run(cog.comment.callback(cog, ctx, question=None))
 
@@ -730,7 +717,7 @@ def test_comment_fetches_an_uncached_message():
 
 def test_comment_without_a_reply_explains_usage():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.comment.callback(cog, ctx, question=None))
 
@@ -741,7 +728,7 @@ def test_comment_without_a_reply_explains_usage():
 
 def test_comment_on_a_deleted_message_explains_usage():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(reference=SimpleNamespace(resolved=None, message_id=404))
+    ctx = FakeAskCtx(reference=SimpleNamespace(resolved=None, message_id=404))
 
     asyncio.run(cog.comment.callback(cog, ctx, question=None))
 
@@ -752,7 +739,7 @@ def test_comment_on_a_deleted_message_explains_usage():
 def test_comment_on_a_message_without_words():
     cog, messages = make_cog(response("ok"))
     original = SimpleNamespace(id=7, author=GARY, content="")
-    ctx = FakeCtx(reference=reply_to(original))
+    ctx = FakeAskCtx(reference=reply_to(original))
 
     asyncio.run(cog.comment.callback(cog, ctx, question=None))
 
@@ -762,7 +749,7 @@ def test_comment_on_a_message_without_words():
 
 def test_settle_without_both_talking_is_refunded():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(mentions=[GARY], history=[message(ASH, "hi")])
+    ctx = FakeAskCtx(mentions=[GARY], history=[message(ASH, "hi")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query="<@2>"))
 
@@ -811,7 +798,7 @@ def test_member_list_has_every_name_but_no_bots():
 def test_settle_with_a_description_sends_it_with_members_and_chat():
     cog, messages = make_cog(response("Gary Is Right"))
     history = [message(ASH, "he muted me again"), message(OTHER, "lmao")]
-    ctx = FakeCtx(author=OTHER, history=history)
+    ctx = FakeAskCtx(author=OTHER, history=history)
     query = "Ash keeps getting muted by Gary. Ash thinks this is unjust. Is Ash right?"
 
     asyncio.run(cog.settle.callback(cog, ctx, query=query))
@@ -828,7 +815,7 @@ def test_settle_with_a_description_sends_it_with_members_and_chat():
 
 def test_settle_with_a_description_works_in_a_quiet_channel():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.settle.callback(cog, ctx, query="ash {says} gary cheated"))
 
@@ -839,7 +826,7 @@ def test_settle_with_a_description_works_in_a_quiet_channel():
 
 def test_settle_with_pings_and_words_names_the_pinged_people():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(author=OTHER, mentions=[GARY, ASH], history=[message(OTHER, "hi")])
+    ctx = FakeAskCtx(author=OTHER, mentions=[GARY, ASH], history=[message(OTHER, "hi")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query="<@1> keeps getting muted by <@2>, is that fair?"))
 
@@ -851,7 +838,7 @@ def test_settle_with_pings_and_words_names_the_pinged_people():
 
 def test_settle_with_plain_names_leaves_the_matching_to_claude():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query="ash gary"))
 
@@ -860,7 +847,7 @@ def test_settle_with_plain_names_leaves_the_matching_to_claude():
 
 def test_settle_as_a_reply_does_not_count_the_replied_person_as_pinged():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(mentions=[GARY], history=[message(ASH, "a"), message(OTHER, "b")])
+    ctx = FakeAskCtx(mentions=[GARY], history=[message(ASH, "a"), message(OTHER, "b")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
 
@@ -870,7 +857,7 @@ def test_settle_as_a_reply_does_not_count_the_replied_person_as_pinged():
 @pytest.mark.parametrize("name, group", [("settle", "settles"), ("review", "reviews")])
 def test_long_text_is_turned_down_for_free(name, group):
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(ASH, "a"), message(GARY, "b")])
+    ctx = FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")])
 
     asyncio.run(getattr(cog, name).callback(cog, ctx, query="a" * (claude.max_question_length + 1)))
 
@@ -881,7 +868,7 @@ def test_long_text_is_turned_down_for_free(name, group):
 
 def test_review_passes_the_request_along():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(mentions=[GARY], history=[message(GARY, "knock knock")])
+    ctx = FakeAskCtx(mentions=[GARY], history=[message(GARY, "knock knock")])
 
     asyncio.run(cog.review.callback(cog, ctx, query="was <@2> funny?"))
 
@@ -894,7 +881,7 @@ def test_review_passes_the_request_along():
 
 def test_review_without_text_has_no_request():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(history=[message(GARY, "hi")])
+    ctx = FakeAskCtx(history=[message(GARY, "hi")])
 
     asyncio.run(cog.review.callback(cog, ctx, query=None))
 
@@ -938,7 +925,7 @@ def test_look_up_members_sends_everyone_when_nothing_matches():
 def test_ask_can_look_someone_up():
     call = lookup_call("gary")
     cog, messages = make_cog([call, response("Gary's Id Is 2")])
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="what's gary's id?"))
 
@@ -956,7 +943,7 @@ def test_ask_can_look_someone_up():
 
 def test_lookups_stop_at_the_limit():
     cog, messages = make_cog([lookup_call("a")] * claude.max_lookups + [response("Ok")])
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
 
     asyncio.run(cog.ask.callback(cog, ctx, question="who?"))
 
@@ -969,14 +956,14 @@ def test_lookups_stop_at_the_limit():
 def test_a_wrong_lookup_gets_an_error_back():
     cog, messages = make_cog([lookup_call("a", tool="ban_members"), response("ok")])
 
-    asyncio.run(cog.ask.callback(cog, FakeCtx(), question="who?"))
+    asyncio.run(cog.ask.callback(cog, FakeAskCtx(), question="who?"))
 
     assert messages.calls[1]["messages"][2]["content"][0]["is_error"] is True
 
 
 def test_no_lookup_in_dms():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx()
+    ctx = FakeAskCtx()
     ctx.guild = None
 
     asyncio.run(cog.ask.callback(cog, ctx, question="hi"))
@@ -985,16 +972,9 @@ def test_no_lookup_in_dms():
     assert "look_up_members" not in messages.calls[0]["system"]
 
 
-def test_content_before_a_fallback_is_left_out():
-    blocks = [SimpleNamespace(type=kind) for kind in ("thinking", "text", "tool_use", "fallback", "thinking", "tool_use")]
-
-    assert [block.type for block in content_to_send_back(blocks)] == ["text", "fallback", "thinking", "tool_use"]
-    assert content_to_send_back(blocks[:3]) == blocks[:3]
-
-
 def test_claude_knows_who_is_asking():
     cog, messages = make_cog(response("ok"))
-    ctx = FakeCtx(author=GARY, history=[message(GARY, "a"), message(ASH, "b")])
+    ctx = FakeAskCtx(author=GARY, history=[message(GARY, "a"), message(ASH, "b")])
 
     asyncio.run(cog.settle.callback(cog, ctx, query="am i right or was ash right?"))
 
@@ -1004,8 +984,54 @@ def test_claude_knows_who_is_asking():
 
 def test_pings_become_names_in_questions_and_chat():
     cog, messages = make_cog(response("ok"))
-    asyncio.run(cog.ask.callback(cog, FakeCtx(mentions=[GARY]), question="who is <@2>?"))
+    asyncio.run(cog.ask.callback(cog, FakeAskCtx(mentions=[GARY]), question="who is <@2>?"))
     assert prompt_of(messages).startswith("who is @gary?\n\n")
 
     chat = [SimpleNamespace(author=ASH, content="<@2> is wrong", mentions=[GARY])]
     assert chat_transcript(chat, "!", 8000, 400) == "ash: @gary is wrong"
+
+
+def test_an_answer_cut_off_before_it_began_is_not_posted(caplog):
+    cog, _ = make_cog(response("Draft: maybe say something about clouds", stop_reason="max_tokens"))
+    ctx = FakeAskCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="why is the sky blue?"))
+
+    assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
+    assert cog.limits_for("ask").check(ASH.id, "ask") is None  # The use was given back.
+    assert "why is the sky blue" not in caplog.text
+
+
+def test_an_answer_cut_off_partway_is_still_posted():
+    cog, _ = make_cog(response("Draft <reply>Because Light", stop_reason="max_tokens"))
+    ctx = FakeAskCtx()
+
+    asyncio.run(cog.ask.callback(cog, ctx, question="why is the sky blue?"))
+
+    assert ctx.sent == ["because light..."]
+
+
+def test_client_is_made_once_in_the_background(monkeypatch):
+    threads = []
+
+    def make_client():
+        threads.append(threading.current_thread())
+        return SimpleNamespace()
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake")
+    monkeypatch.setattr("src.bot.cogs.ask.make_client", make_client)
+    cog = Ask(bot=None)
+
+    async def scenario():
+        await asyncio.gather(cog.on_ready(), cog.get_client(), cog.get_client())
+
+    asyncio.run(scenario())
+
+    assert cog.client is not None
+    assert len(threads) == 1 and threads[0] is not threading.main_thread()
+
+
+def test_starting_up_does_not_load_the_slow_claude_library():
+    code = "import sys, src.bot.marnie; sys.exit('anthropic' in sys.modules)"
+
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0

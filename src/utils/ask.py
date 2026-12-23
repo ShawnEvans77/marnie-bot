@@ -192,18 +192,6 @@ def chat_transcript(messages, prefix: str, max_characters: int, max_message_char
     return "\n".join(reversed(kept)) or None
 
 
-def wait_text(seconds: int) -> str:
-    '''How long to wait, in words: "45 seconds", "1 minute", "9 minutes and 30 seconds".'''
-
-    minutes, seconds = divmod(max(1, seconds), 60)
-    parts = []
-    if minutes:
-        parts.append(f"{minutes} minute{'s' if minutes != 1 else ''}")
-    if seconds:
-        parts.append(f"{seconds} second{'s' if seconds != 1 else ''}")
-    return " and ".join(parts)
-
-
 # A person pinged in a message's raw text, like <@123> (or the older <@!123>).
 PING = re.compile(r"<@!?(\d+)>")
 

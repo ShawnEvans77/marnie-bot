@@ -1,9 +1,10 @@
 from discord.ext import commands
+from ...constants.output import limits
 from ...utils import wtp_round as wtp
 from io import BytesIO
 import discord, asyncio
 
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = limits.wtp_seconds
 
 
 class WhosThatPokemon(commands.Cog):

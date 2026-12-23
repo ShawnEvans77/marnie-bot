@@ -13,6 +13,7 @@ from scripts import build_learnsets
 from src.bot import ds_embed
 from src.utils import dexsearch as ds
 from src.utils.dexsearch import Result, SearchError
+from .fakes import FakeCtx
 
 
 def names(query: str) -> list[str]:
@@ -243,16 +244,8 @@ class FakeAuthor:
         self.sent.append((content, kwargs))
 
 
-class FakeCtx:
-    def __init__(self, in_dm: bool = False, embed_links: bool = True, dms_open: bool = True):
-        self.guild = None if in_dm else SimpleNamespace()
-        self.me = SimpleNamespace()
-        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links))
-        self.author = FakeAuthor(dms_open)
-        self.sent = []
-
-    async def send(self, content=None, **kwargs):
-        self.sent.append((content, kwargs))
+def make_ctx(in_dm: bool = False, embed_links: bool = True, dms_open: bool = True) -> FakeCtx:
+    return FakeCtx(None if in_dm else SimpleNamespace(), FakeAuthor(dms_open), embed_links)
 
 
 def run(marnie, ctx, query=None):
@@ -261,68 +254,68 @@ def run(marnie, ctx, query=None):
 
 
 def test_in_a_server_it_sends_a_short_embed(marnie):
-    ctx = FakeCtx()
+    ctx = make_ctx()
     run(marnie, ctx, "fire")
 
-    assert len(ctx.sent) == 1
-    assert ctx.sent[0][1]["embed"].title == "!ds fire (76 results)"
+    assert len(ctx.calls) == 1
+    assert ctx.calls[0][1]["embed"].title == "!ds fire (76 results)"
     assert ctx.author.sent == []
 
 
 def test_all_in_a_server_goes_to_dms(marnie):
-    ctx = FakeCtx()
+    ctx = make_ctx()
     run(marnie, ctx, "fire, all")
 
-    assert ctx.sent == [("ok cutie i dmed your query! <3", {})]
+    assert ctx.calls == [("ok cutie i dmed your query! <3", {})]
     embeds = [kwargs["embed"] for _, kwargs in ctx.author.sent]
     assert "and 66 more" not in embeds[0].description
     assert embeds[0].description.count(", ") == 75
 
 
 def test_all_in_a_dm_shows_everything_there(marnie):
-    ctx = FakeCtx(in_dm=True)
+    ctx = make_ctx(in_dm=True)
     run(marnie, ctx, "fire, all")
 
     assert ctx.author.sent == []
-    assert ctx.sent[0][1]["embed"].description.count(", ") == 75
+    assert ctx.calls[0][1]["embed"].description.count(", ") == 75
 
 
 def test_no_all_in_a_dm_is_still_short(marnie):
-    ctx = FakeCtx(in_dm=True)
+    ctx = make_ctx(in_dm=True)
     run(marnie, ctx, "fire")
 
-    description = ctx.sent[0][1]["embed"].description
+    description = ctx.calls[0][1]["embed"].description
     assert "and 66 more" in description and "dm you" not in description
 
 
 def test_closed_dms_are_explained(marnie):
-    ctx = FakeCtx(dms_open=False)
+    ctx = make_ctx(dms_open=False)
     run(marnie, ctx, "fire, all")
 
-    assert "couldn't" in ctx.sent[0][0]
+    assert "couldn't" in ctx.calls[0][0]
 
 
 def test_errors_are_sent_without_pings(marnie):
-    ctx = FakeCtx()
+    ctx = make_ctx()
     run(marnie, ctx, "@everyone")
 
-    content, kwargs = ctx.sent[0]
+    content, kwargs = ctx.calls[0]
     assert content == "'@everyone' could not be found in any of the search categories."
     assert kwargs["allowed_mentions"].everyone is False
 
 
 def test_no_embed_permission_sends_text(marnie):
-    ctx = FakeCtx(embed_links=False)
+    ctx = make_ctx(embed_links=False)
     run(marnie, ctx, "fire")
 
-    assert ctx.sent[0][0].startswith("**!ds fire (76 results)**")
+    assert ctx.calls[0][0].startswith("**!ds fire (76 results)**")
 
 
 def test_command_with_no_query_explains_itself(marnie):
-    ctx = FakeCtx()
+    ctx = make_ctx()
     run(marnie, ctx)
 
-    assert "``!ds fire, ou``" in ctx.sent[0][0]
+    assert "``!ds fire, ou``" in ctx.calls[0][0]
 
 
 # The data build

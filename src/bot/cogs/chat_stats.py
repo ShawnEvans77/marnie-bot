@@ -1,6 +1,7 @@
 from discord.ext import commands
 from ..helpers import display_name, find_member
 from ...utils import word_counts
+from ...utils.text import shorten
 from collections import Counter
 import discord, asyncio, logging
 
@@ -35,7 +36,7 @@ class ChatStats(commands.Cog):
 
                 target_member = find_member(ctx.guild, query)
                 if target_member is None:
-                    await ctx.send(f"i couldn't find anybody named \"{query}\"... check their spelling?")
+                    await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
                     return
 
             try:
@@ -78,6 +79,14 @@ class ChatStats(commands.Cog):
             word_counts.add_message(window, message, self.message_limit)
 
         self.schedule_warmup(message.channel)
+
+    @commands.Cog.listener()
+    async def on_disconnect(self):
+        # Messages sent from here on may never arrive, and the first one after reconnecting moves
+        # newest_id past them. Remembering this spot lets refresh() go back for them.
+        for window in self.windows.values():
+            if window["catch_up_from"] is None:
+                window["catch_up_from"] = window["newest_id"]
 
     @commands.Cog.listener()
     async def on_raw_message_edit(self, payload):
@@ -136,19 +145,30 @@ class ChatStats(commands.Cog):
                     return window
 
             # Catches messages missed while the bot was disconnected or the rebuild was running.
-            new_messages = [
-                message async for message in channel.history(
-                    limit=self.message_limit,
-                    after=discord.Object(id=window["newest_id"]),
-                    oldest_first=True,
-                )
-            ]
+            catch_up_from = window["catch_up_from"]
+            window["catch_up_from"] = None
+
+            try:
+                new_messages = [
+                    message async for message in channel.history(
+                        limit=self.message_limit,
+                        after=discord.Object(id=catch_up_from or window["newest_id"]),
+                        oldest_first=True,
+                    )
+                ]
+            except BaseException:
+                # The gap is still there, so the next refresh has to try again.
+                window["catch_up_from"] = catch_up_from or window["catch_up_from"]
+                raise
 
             if len(new_messages) >= self.message_limit:
                 return await self.rebuild(channel)
 
             for message in new_messages:
                 word_counts.add_message(window, message, self.message_limit)
+
+            if catch_up_from is not None:
+                word_counts.sort_messages(window)
 
             return window
 
