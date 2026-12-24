@@ -163,16 +163,14 @@ class Fetcher:
         '''Returns information on a given Pokemon. Information returned consists of the Pokemon's
         name, generation, type, abilities, base stats, and base stat total.'''
         
-        answer = ""
         json = response.json()
         stats, types, abilities = json['stats'], json['types'], json['abilities']
 
-        type = ""
-        type += f"_{types[0]['type']['name'].title()}_"
+        type = f"_{types[0]['type']['name'].title()}_"
 
         if len(types) == 2: type += f"/_{types[1]['type']['name'].title()}_"
 
-        answer += f"**{pokemon.title()}** - **Dex #**: {game_lists.pokemon.get_species_id(pokemon)} | **{formatters.type}:** {type} | **Weight:** {int(json['weight']) / 10:.2f} kg"
+        answer = f"**{pokemon.title()}** - **Dex #**: {game_lists.pokemon.get_species_id(pokemon)} | **{formatters.type}:** {type} | **Weight:** {int(json['weight']) / 10:.2f} kg"
 
         answer += "\n"
         get_stats = []
@@ -198,8 +196,7 @@ class Fetcher:
     def dt_item(self, item: str, response: requests.models.Response) -> str:
         '''Returns information on a Pokemon item. Information consists of a simple description of what the item does.'''
 
-        answer = ""
-        answer += f"**{title(item)}\n**"
+        answer = f"**{title(item)}\n**"
 
         json = response.json()
         answer += f"{Fetcher.get_effect(json)}\n"
@@ -209,8 +206,7 @@ class Fetcher:
     def dt_move(self, move: str, response: requests.models.Response) -> str:
         '''Returns information on a Pokemon move. Information consists of the moves accuracy, PP, generation, and type.'''
 
-        answer = ""
-        answer += f"**{title(move)}** - "
+        answer = f"**{title(move)}** - "
 
         accuracy = game_lists.moves.get_accuracy(move)
         power = game_lists.moves.get_power(move)
@@ -233,8 +229,7 @@ class Fetcher:
     def dt_ability(self, ability: str, response: requests.models.Response) -> str:
         '''Returns information on a Pokemon ability. Information consists of the ability's generation and effect.'''
 
-        answer = ""
-        answer += f"**{title(ability)}** "
+        answer = f"**{title(ability)}** "
         answer += f"- **{formatters.generation}**: {game_lists.abilities.get_generation(ability)}\n"
 
         json = response.json()
@@ -334,13 +329,13 @@ class Fetcher:
 
         for entry in json.get('effect_entries') or []:
             if entry['language']['name'] == language.curr_lang:
-                effect = f"{entry['effect']}"
+                effect = entry['effect']
 
         # PokeAPI's own effect text is only in a few languages. The games' text is in many more.
         if not effect:
             for entry in json.get('flavor_text_entries') or []:
                 if entry['language']['name'] == language.curr_lang:                        
-                    effect = f"{entry['text']}" if 'text' in entry else f"{entry['flavor_text']}"
+                    effect = entry['text'] if 'text' in entry else entry['flavor_text']
 
         return effect
     

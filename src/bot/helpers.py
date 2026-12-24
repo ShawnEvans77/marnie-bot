@@ -10,6 +10,12 @@ def display_name(user) -> str:
     return getattr(user, "display_name", None) or user.global_name or user.name
 
 
+def safe_name(user) -> str:
+    '''A display name for putting in a message, so a name like "__ash__" isn't read as formatting.'''
+
+    return discord.utils.escape_markdown(display_name(user))
+
+
 async def send_text(ctx, text: str):
     '''Sends an answer, in more than one message if it is too long for Discord (like !dt substitute).'''
 

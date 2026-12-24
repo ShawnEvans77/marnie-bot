@@ -1,7 +1,5 @@
-import { art, links } from '../lib/links'
+import { art, links, outside } from '../lib/links'
 import { Topics } from './Topics'
-
-const outside = { target: '_blank', rel: 'noreferrer' }
 
 const features = [
   ['Pokémon lookups', 'Marnie understands nicknames, Pokédex numbers and typos. Ask her about a Pokémon, move, item or ability with ``!dt``, or use ``!dex`` for the full entry with artwork.'],

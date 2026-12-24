@@ -49,15 +49,10 @@ def type_color(type_name: str | None) -> int:
     return d.type_colors.get(type_name, d.default_color)
 
 
-def dex_number(entry: dex.DexEntry) -> str | None:
+def dex_number(entry: dex.DexEntry) -> str:
     '''Returns a Pokemon's national dex number.'''
 
-    if entry.name in game_lists.pokemon:
-        return str(game_lists.pokemon.get_species_id(entry.name))
-
-    number = dex.number(dex.dig(entry.species, 'id'))
-
-    return str(number) if number is not None else None
+    return game_lists.pokemon.get_species_id(entry.name)
 
 
 def matchups(types: list[str]) -> list[list[str]] | None:

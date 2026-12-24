@@ -87,8 +87,7 @@ class TerminalBot:
         Fetcher.session.hooks["response"].append(self.keep_response)
 
     async def close(self):
-        if self.keep_response in Fetcher.session.hooks["response"]:
-            Fetcher.session.hooks["response"].remove(self.keep_response)
+        Fetcher.session.hooks["response"].remove(self.keep_response)
         for name in list(self.bot.cogs):
             await self.bot.remove_cog(name)
 

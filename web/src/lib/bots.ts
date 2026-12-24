@@ -9,9 +9,7 @@ export type Status = {
   latency_ms: number | null
   guild_count: number
   member_count: number
-  started_at: string | null
   uptime_seconds: number | null
-  command_count: number
   commands_run: number
   version: string | null
 }

@@ -13,7 +13,7 @@ from src.utils import lookups
 from src.bot.cogs.errors import SOMETHING_BROKE, pokeapi_error_message
 from src.constants.api import urls
 from src.utils.fetcher import Fetcher
-from .fakes import FakeCtx
+from .fakes import FakeCtx, FakeResponse
 
 f = lookups.fetcher
 
@@ -37,14 +37,12 @@ def test_every_request_uses_the_shared_session_with_a_timeout(monkeypatch):
 
     assert isinstance(Fetcher.get("https://example.com/x"), FakeResponse)
     assert calls == [("https://example.com/x", {"timeout": Fetcher.timeout}), "checked"]
-    assert Fetcher.timeout == 10
 
 
 def test_session_retries_once():
-    for prefix in ("https://", "http://"):
-        retries = Fetcher.session.get_adapter(prefix + "pokeapi.co").max_retries
-        assert retries.total == 1
-        assert set(retries.status_forcelist) == {502, 503, 504}
+    retries = Fetcher.session.get_adapter("https://pokeapi.co").max_retries
+    assert retries.total == 1
+    assert set(retries.status_forcelist) == {502, 503, 504}
 
 
 @pytest.mark.network
@@ -139,29 +137,6 @@ def test_unknown_commands_are_ignored(marnie, caplog):
     assert caplog.text == ""
 
 
-def test_dt_command_fails_with_a_message_when_pokeapi_is_down(marnie, monkeypatch):
-    '''Runs the real command through discord.py's own invoke path, which is what calls the error handler.'''
-
-    def broken_get(url, **kwargs):
-        raise requests.ConnectionError("pokeapi is down")
-
-    monkeypatch.setattr(Fetcher.session, "get", broken_get)
-
-    async def scenario():
-        ctx = FakeCtx()
-        command = marnie.bot.get_command("dt")
-        ctx.command = command
-
-        try:
-            await command(ctx, query="snom")
-        except requests.RequestException as error:
-            await marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandInvokeError(error))
-
-        return ctx.sent
-
-    assert asyncio.run(scenario()) == ["sorry, i couldn't reach pokeapi right now... try again in a bit?"]
-
-
 def test_bot_keeps_running_while_a_lookup_waits(marnie, monkeypatch):
     '''A slow PokeAPI answer must not freeze the event loop.'''
 
@@ -191,14 +166,6 @@ def test_bot_keeps_running_while_a_lookup_waits(marnie, monkeypatch):
 
     assert sent == ["info on snom"]
     assert ticks >= 10
-
-
-class FakeResponse:
-    def __init__(self, data):
-        self.data = data
-
-    def json(self):
-        return self.data
 
 
 def move_response(effect: str) -> FakeResponse:

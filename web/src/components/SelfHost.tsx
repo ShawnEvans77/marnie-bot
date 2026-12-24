@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { art, links } from '../lib/links'
+import { art, links, outside } from '../lib/links'
 import { CodeBlock } from './Copy'
 
 const ways = {
   Docker: 'docker build -t marnie .\ndocker run --env-file .env -p 8080:8080 marnie',
   Python: 'pip install -r requirements.txt\npy -m app.main',
 }
-
-const outside = { target: '_blank', rel: 'noreferrer' }
 
 export function SelfHost() {
   const [way, setWay] = useState<keyof typeof ways>('Docker')

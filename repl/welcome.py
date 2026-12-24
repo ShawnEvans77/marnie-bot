@@ -16,6 +16,10 @@ HEIGHT = 14  # with the tip under it
 TWO_COLUMNS = 74  # a narrower window only gets Mochi's half
 RECENT = 3
 
+# What closes the REPL, and what clears the screen. Neither is worth showing as a recent command.
+LEAVE = ("exit", "quit", "exit()", "quit()")
+CLEAR = ("clear", "cls")
+
 EXAMPLES = (
     ("dex morpeko", "look up a pokemon"),
     ("weak fire/water", "type matchups"),
@@ -42,7 +46,7 @@ def recent_commands(past_commands: list[str]) -> list[str]:
     '''The last few different commands, newest first. past_commands has the newest one last.'''
 
     lines = (" ".join(line.split()) for line in reversed(past_commands))
-    useful = (line for line in lines if line and not line.startswith("/") and line.lower() not in ("exit", "quit", "clear", "cls", "help", "?"))
+    useful = (line for line in lines if line and not line.startswith("/") and line.lower() not in (*LEAVE, *CLEAR, "help", "?"))
     return list(dict.fromkeys(useful))[:RECENT]
 
 

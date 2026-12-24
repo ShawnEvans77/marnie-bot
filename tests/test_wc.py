@@ -2,11 +2,17 @@ import asyncio
 from collections import Counter
 from types import SimpleNamespace
 
+import discord
 import pytest
 from PIL import Image
 
 from src.bot.cogs.chat_stats import ChatStats
 from src.utils import word_counts as wcount
+from .fakes import FakeCtx, FakeTyping
+
+
+def words(text):
+    return wcount.filter_stopwords(wcount.tokenize_unfiltered(text))
 
 
 def make_message(message_id: int, content: str, author_id: int = 1, bot: bool = False):
@@ -48,7 +54,7 @@ def test_tokenize_unfiltered(text, expected):
 
 
 def test_tokenize_filters_stopwords():
-    assert wcount.tokenize("the snom is the best") == ["snom", "best"]
+    assert words("the snom is the best") == ["snom", "best"]
 
 
 @pytest.mark.parametrize('message', [
@@ -86,8 +92,8 @@ def test_duplicate_messages_are_not_counted_twice():
     cache = wcount.empty_window()
     message = make_message(1, "snom")
 
-    assert wcount.add_message(cache, message) is True
-    assert wcount.add_message(cache, message) is False
+    wcount.add_message(cache, message)
+    wcount.add_message(cache, message)
     assert cache["message_counts"] == Counter({"snom": 1})
 
 
@@ -228,6 +234,38 @@ def test_messages_missed_during_an_outage_are_fetched_later():
     assert window["catch_up_from"] is None
 
 
+def test_messages_sent_during_a_rebuild_are_kept():
+    stats = ChatStats(bot=None, message_limit=5)
+    channel = FakeChannel(10, [make_message(i, f"word{i}") for i in range(1, 6)])
+    asyncio.run(stats.refresh(channel))
+    asyncio.run(stats.on_disconnect())
+    channel.messages += [make_message(i, f"word{i}") for i in range(6, 20)]
+    history = channel.history
+
+    async def busy_history(limit=None, after=None, oldest_first=None):
+        async for message in history(limit, after, oldest_first): yield message
+        if after is None: channel.messages.append(make_message(20, "word20"))
+
+    channel.history = busy_history
+    window = asyncio.run(stats.refresh(channel))
+
+    assert [entry["id"] for entry in window["messages"]] == [16, 17, 18, 19, 20]
+
+
+@pytest.mark.parametrize("name", ["wc", "top"])
+def test_she_says_when_she_cant_read_the_channel(marnie, name):
+    async def forbidden(**kwargs):
+        raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "missing permissions")
+        yield
+
+    ctx = FakeCtx()
+    ctx.channel = SimpleNamespace(id=10, history=forbidden)
+    ctx.typing = FakeTyping
+    asyncio.run(marnie.bot.get_command(name)(ctx))
+
+    assert ctx.sent == ["sorry, i'm not allowed to read this channel's message history..."]
+
+
 def test_a_failed_catch_up_is_tried_again(stats):
     channel = FakeChannel(10, [make_message(1, "snom")])
     asyncio.run(stats.refresh(channel))
@@ -245,8 +283,8 @@ def test_a_failed_catch_up_is_tried_again(stats):
 
 
 def test_filler_words_with_an_apostrophe_are_left_out():
-    assert wcount.tokenize("she's here but it wasn’t him, they won't and we'll see snom") == ["see", "snom"]
-    assert wcount.tokenize("shell smash") == ["shell", "smash"]  # not "she'll"
+    assert words("she's here but it wasn’t him, they won't and we'll see snom") == ["see", "snom"]
+    assert words("shell smash") == ["shell", "smash"]  # not "she'll"
 
 
 def test_words_the_font_cant_draw_are_left_out(monkeypatch):

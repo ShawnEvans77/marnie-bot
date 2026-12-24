@@ -12,8 +12,7 @@ def pokeapi_error_message(error: requests.RequestException) -> str:
     if isinstance(error, requests.Timeout):
         return "sorry, pokeapi is taking too long to answer right now... try again in a bit?"
 
-    response = getattr(error, "response", None)
-    if isinstance(error, requests.HTTPError) and response is not None and response.status_code == 404:
+    if error.response is not None and error.response.status_code == 404:
         return "sorry, pokeapi doesn't have any data on that one..."
 
     return "sorry, i couldn't reach pokeapi right now... try again in a bit?"
@@ -21,9 +20,6 @@ def pokeapi_error_message(error: requests.RequestException) -> str:
 
 class Errors(commands.Cog):
     '''Replies when a command fails, and logs every failure that isn't PokeAPI's.'''
-
-    def __init__(self, bot: commands.Bot):
-        self.bot = bot
 
     @commands.Cog.listener()
     async def on_command_error(self, ctx, error):

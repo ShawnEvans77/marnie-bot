@@ -43,9 +43,3 @@ def examples(prefix: str, name: str, arguments: str, description: str) -> list[s
         return [f"{prefix}{example}" for example in h.examples[name]]
 
     return [f"{prefix}{name}"]
-
-
-def count_commands() -> int:
-    '''How many commands the help menu lists, plus !help itself.'''
-
-    return sum(len(page["commands"]) for page in h.pages) + 1

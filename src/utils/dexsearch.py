@@ -17,6 +17,7 @@ mega, gmax, fully evolved, regional formes, monotype, and sorting (asc/desc), pl
 
 import json, math, os, re, unicodedata
 from dataclasses import dataclass, field
+from functools import cache
 from ..constants.files import filenames, folders
 from . import learn
 from .learn import to_id
@@ -161,9 +162,9 @@ class Data:
     '''What /dexsearch searches: every Pokemon in Showdown's Gen 9 Pokedex, plus abilities and types.
     Moves, aliases, and learnsets come from !learn's data.'''
 
-    def __init__(self, folder: str = os.path.join(folders.asset, folders.json)):
+    def __init__(self):
         def load(filename):
-            with open(os.path.join(folder, filename), encoding="utf-8") as file:
+            with open(os.path.join(folders.asset, folders.json, filename), encoding="utf-8") as file:
                 return json.load(file)
 
         self.pokemon = load(filenames.dexsearch_json)
@@ -207,15 +208,11 @@ class Data:
         return 1 if code == 1 else -1 if code == 2 else 0
 
 
-_data = None
-
-
+@cache
 def data() -> Data:
     '''Loads the data the first time it is needed, so starting Marnie stays quick.'''
 
-    global _data
-    if _data is None: _data = Data()
-    return _data
+    return Data()
 
 
 def new_group() -> dict:
@@ -223,7 +220,7 @@ def new_group() -> dict:
     Each category maps a value to True (wanted) or False (not wanted).'''
 
     return {
-        'abilities': {}, 'tiers': {}, 'doublesTiers': {}, 'colors': {}, 'egg groups': {}, 'formes': {},
+        'abilities': {}, 'tiers': {}, 'doublesTiers': {}, 'colors': {}, 'egg groups': {},
         'gens': {}, 'moves': {}, 'types': {}, 'resists': {}, 'weak': {}, 'stats': {}, 'skip': False,
     }
 
@@ -639,7 +636,6 @@ class Search:
             mon_stat = self.stat(mon, stat)
             for direction, comparisons in directions.items():
                 for other, check_stat in comparisons.items():
-                    if not check_stat: continue
                     compare_to = self.stat(mon, other) if check_stat is True else check_stat
                     if ((direction == 'less' and mon_stat < compare_to) or
                             (direction == 'greater' and mon_stat > compare_to) or
@@ -662,7 +658,7 @@ class Search:
 
         dex = {}
         for species_id, mon in self.data.pokemon.items():
-            if (mon["gen"] <= GEN and mon["tier"] not in ('Unreleased', 'Illegal')
+            if (mon["tier"] not in ('Unreleased', 'Illegal')
                     and (not mon["tier"].startswith("CAP") or self.cap_search)
                     and (self.restricted_search is None or self.restricted_search == mon["restricted"])):
                 dex[species_id] = mon

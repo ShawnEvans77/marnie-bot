@@ -1,5 +1,5 @@
 from discord.ext import commands
-from ..helpers import display_name, find_member, send_text
+from ..helpers import display_name, find_member, safe_name, send_text
 from ...utils.ranking import top_lines
 from ...utils.text import duration, plural, shorten
 from collections import Counter
@@ -74,7 +74,7 @@ async def fetch_fresh_member(guild: discord.Guild, member_id: int) -> discord.Me
         return await guild.fetch_member(member_id)
     except discord.NotFound:
         return None
-    except (discord.Forbidden, discord.HTTPException):
+    except discord.HTTPException:
         return guild.get_member(member_id)
 
 
@@ -100,7 +100,7 @@ class Moderation(commands.Cog):
 
         # Discord tells Marnie about every mute as it happens, so there is no need to ask about each person.
         lines = [
-            f"**{display_name(member).lower()}** is muted for {mute_duration(member.timed_out_until)}"
+            f"**{safe_name(member).lower()}** is muted for {mute_duration(member.timed_out_until)}"
             for member in ctx.guild.members if is_timed_out(member)
         ]
 
@@ -118,7 +118,7 @@ class Moderation(commands.Cog):
             return
 
         count = self.mute_counts.get(ctx.guild.id, Counter())[member.id]
-        name = discord.utils.escape_markdown(display_name(member).lower())
+        name = safe_name(member).lower()
 
         await ctx.send(
             f"**{name}** has been muted {'once' if count == 1 else plural(count, 'time')} since i woke up"
@@ -201,8 +201,7 @@ class Moderation(commands.Cog):
         '''Finds the best channel for announcing a member timeout: where they last spoke, else #general.'''
 
         channel_id = self.last_spoken_channels.get((guild.id, member.id))
-        get_channel_or_thread = getattr(guild, "get_channel_or_thread", None)
-        channel = get_channel_or_thread(channel_id) if get_channel_or_thread and channel_id else guild.get_channel(channel_id)
+        channel = guild.get_channel_or_thread(channel_id) if channel_id else None
 
         if can_send(channel, guild):
             return channel
@@ -236,21 +235,18 @@ class Moderation(commands.Cog):
 
         for guild in self.bot.guilds:
             for member in guild.members:
-                if is_timed_out(member):
-                    self.schedule_mute_cease(member)
+                self.schedule_mute_cease(member)
 
     async def announce_mute_cease_after_timeout(self, guild: discord.Guild, member_id: int, timed_out_until: datetime.datetime):
         '''Sleeps until a timeout expires, then announces if the member is no longer muted.'''
 
-        delay = max(0, (timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds())
+        delay = (timed_out_until - datetime.datetime.now(datetime.UTC)).total_seconds()
 
         try:
             await asyncio.sleep(delay)
             member = await fetch_fresh_member(guild, member_id)
             if member is not None and not is_timed_out(member):
                 await self.announce_mute_cease(member)
-        except asyncio.CancelledError:
-            return
         finally:
             key = (guild.id, member_id)
             if self.mute_cease_tasks.get(key) is asyncio.current_task():
@@ -265,7 +261,7 @@ class Moderation(commands.Cog):
         if channel is None:
             return
 
-        name = display_name(member).lower()
+        name = safe_name(member).lower()
 
         preset = discord_mute_preset(member.timed_out_until)
 
@@ -289,6 +285,6 @@ class Moderation(commands.Cog):
             return
 
         await channel.send(
-            f"**{display_name(member).lower()}** is no longer muted. welcome back, {member.mention}! <3",
+            f"**{safe_name(member).lower()}** is no longer muted. welcome back, {member.mention}! <3",
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member]),
         )

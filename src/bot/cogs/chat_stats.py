@@ -1,5 +1,5 @@
 from discord.ext import commands
-from ..helpers import display_name, find_member
+from ..helpers import display_name, find_member, safe_name
 from ...utils import word_counts
 from ...utils.text import shorten
 from collections import Counter
@@ -7,6 +7,7 @@ import discord, asyncio, logging
 
 # A full window takes about 6 MB, and Render's free tier only has 512 MB.
 MAX_WINDOWS = 20
+NO_HISTORY = "sorry, i'm not allowed to read this channel's message history..."
 
 
 class ChatStats(commands.Cog):
@@ -49,12 +50,12 @@ class ChatStats(commands.Cog):
             try:
                 frequencies = await self.collect_word_counts(ctx.channel, target_member)
             except discord.Forbidden:
-                await ctx.send(file=word_counts.blank_image())
+                await ctx.send(NO_HISTORY)
                 return
 
             if not frequencies:
                 if target_member is not None:
-                    await ctx.send(f"**{display_name(target_member)}** hasn't said anything in the last {self.message_limit} messages here...")
+                    await ctx.send(f"**{safe_name(target_member)}** hasn't said anything in the last {self.message_limit} messages here...")
                 else:
                     await ctx.send(file=word_counts.blank_image())
                 return
@@ -67,7 +68,7 @@ class ChatStats(commands.Cog):
             try:
                 window = await self.refresh(ctx.channel)
             except discord.Forbidden:
-                await ctx.send("sorry, i'm not allowed to read this channel's message history...")
+                await ctx.send(NO_HISTORY)
                 return
 
             def name_for(user_id: int) -> str | None:
@@ -150,6 +151,25 @@ class ChatStats(commands.Cog):
         self.keep(channel.id, window)
         return window
 
+    async def missed_messages(self, channel, window: dict) -> list:
+        '''Fetches messages sent while the bot was disconnected or a rebuild was running, oldest first.'''
+
+        catch_up_from = window["catch_up_from"]
+        window["catch_up_from"] = None
+
+        try:
+            return [
+                message async for message in channel.history(
+                    limit=self.message_limit,
+                    after=discord.Object(id=catch_up_from or window["newest_id"]),
+                    oldest_first=True,
+                )
+            ]
+        except BaseException:
+            # The gap is still there, so the next refresh has to try again.
+            window["catch_up_from"] = catch_up_from or window["catch_up_from"]
+            raise
+
     async def refresh(self, channel) -> dict:
         '''Brings a channel's window up to date, building it first if needed.'''
 
@@ -161,30 +181,19 @@ class ChatStats(commands.Cog):
                 if window["newest_id"] is None:
                     return window
 
-            # Catches messages missed while the bot was disconnected or the rebuild was running.
-            catch_up_from = window["catch_up_from"]
-            window["catch_up_from"] = None
-
-            try:
-                new_messages = [
-                    message async for message in channel.history(
-                        limit=self.message_limit,
-                        after=discord.Object(id=catch_up_from or window["newest_id"]),
-                        oldest_first=True,
-                    )
-                ]
-            except BaseException:
-                # The gap is still there, so the next refresh has to try again.
-                window["catch_up_from"] = catch_up_from or window["catch_up_from"]
-                raise
+            new_messages = await self.missed_messages(channel, window)
 
             if len(new_messages) >= self.message_limit:
-                return await self.rebuild(channel)
+                window = await self.rebuild(channel)
+                if window["newest_id"] is None:
+                    return window
+                new_messages = await self.missed_messages(channel, window)
 
             for message in new_messages:
                 word_counts.add_message(window, message, self.message_limit)
 
-            if catch_up_from is not None:
+            # Messages that arrived while the missed ones were fetched were added before them.
+            if new_messages:
                 word_counts.sort_messages(window)
 
             self.keep(channel.id, window)

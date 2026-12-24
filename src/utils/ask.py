@@ -50,10 +50,6 @@ class UsageLimits:
         if command in self.command_limits and self.command_counts.get((user_id, command), 0) >= self.command_limits[command]:
             return "command"
 
-        last = self.last_used.get(user_id)
-        if last is not None and self.clock() - last < self.cooldown_seconds:
-            return "cooldown"
-
         return None
 
     def seconds_left(self, user_id: int, cooldown_seconds: float | None = None) -> int:
@@ -83,7 +79,7 @@ class UsageLimits:
 
         if self.user_counts.get(user_id, 0) > 0:
             self.user_counts[user_id] -= 1
-            self.total_count = max(0, self.total_count - 1)
+            self.total_count -= 1
         if self.command_counts.get((user_id, command), 0) > 0:
             self.command_counts[user_id, command] -= 1
         self.last_used.pop(user_id, None)

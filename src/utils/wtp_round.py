@@ -5,6 +5,7 @@ from ..constants.output import aliases, command
 from . import game_lists
 from .dex import art_url, sprite_url
 from .fetcher import Fetcher
+from functools import cache
 from io import BytesIO
 from PIL import Image
 from thefuzz import fuzz
@@ -16,8 +17,6 @@ CANVAS_SIZE = 512
 SPRITE_BOX = 400
 BACKGROUND = "#ff76aa"
 
-_species_ids = None
-
 
 def normalize(text: str) -> str:
     '''Lowercases text and strips accents, spaces, dashes, and punctuation,
@@ -27,16 +26,12 @@ def normalize(text: str) -> str:
     return "".join(character for character in decomposed if character.isalnum())
 
 
+@cache
 def species_id_map() -> dict:
     '''Maps every normalized Pokemon name, forms included, to its species (national dex) number.'''
 
-    global _species_ids
-
-    if _species_ids is None:
-        dex = game_lists.pokemon.df
-        _species_ids = {normalize(identifier): species_id for identifier, species_id in zip(dex['identifier'], dex['species_id'])}
-
-    return _species_ids
+    dex = game_lists.pokemon.df
+    return {normalize(identifier): species_id for identifier, species_id in zip(dex['identifier'], dex['species_id'])}
 
 
 def guess_matches(guess: str, wtp_round: dict) -> bool:
@@ -129,7 +124,6 @@ def build_round(identifier: str, species: str, image_bytes: bytes) -> dict:
     silhouette, reveal = images(image_bytes)
 
     return {
-        "identifier": identifier,
         "name": species.title(),
         "species_id": game_lists.pokemon.get_species_id(identifier),
         "species_key": normalize(species),

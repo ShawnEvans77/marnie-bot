@@ -4,7 +4,7 @@ It runs in its own thread next to the bot. Routes only read values the bot alrea
 They never call Discord, await the bot's coroutines, or return the names of servers or people.'''
 
 from ..constants.output import command
-from ..utils.command_list import command_list, count_commands
+from ..utils.command_list import command_list
 from flask import Flask, jsonify
 from flask_cors import CORS
 from threading import Thread
@@ -67,9 +67,7 @@ def get_status(bot) -> dict:
         "latency_ms": round(latency * 1000) if math.isfinite(latency) else None,
         "guild_count": len(guilds),
         "member_count": sum(guild.member_count or 0 for guild in guilds),
-        "started_at": started_at.isoformat() if started_at is not None else None,
         "uptime_seconds": int(seconds_since(started_at)) if started_at is not None else None,
-        "command_count": count_commands(),
         "commands_run": status.commands_run if status is not None else 0,
         "version": os.getenv("RENDER_GIT_COMMIT", "")[:7] or None,
     }

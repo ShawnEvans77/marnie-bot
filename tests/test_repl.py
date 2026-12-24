@@ -482,7 +482,7 @@ def show_welcome(width: int, ai: bool = False, past: list[str] = ()) -> str:
 
 
 def test_welcome():
-    text = show_welcome(100, past=["dt snom", "weak ghost", "/raw", "dt  snom", "learn snom, surf", "exit"])
+    text = show_welcome(100, past=["dt snom", "weak ghost", "/raw", "dt  snom", "learn snom, surf", "exit", "quit()"])
     assert all(words in text for words in ("marnie's repl", "hi hi! <3", "▀", "try these", "tip: "))
     recent = [text.index(line) for line in ("learn snom, surf", "dt snom", "weak ghost")]
     assert recent == sorted(recent) and text.count("dt snom") == 1 and "/raw │" not in text and "exit" not in text

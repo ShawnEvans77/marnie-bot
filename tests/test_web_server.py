@@ -55,10 +55,8 @@ def client(monkeypatch):
 
 def test_status_has_every_field(client):
     status = client(FakeBot(cogs())).get("/api/status").get_json()
-    started_at = datetime.datetime.fromisoformat(status.pop("started_at"))
 
     assert status.pop("uptime_seconds") in (100, 101)
-    assert started_at.tzinfo is not None
     assert status == {
         "state": "online",
         "name": "Marnie",
@@ -66,7 +64,6 @@ def test_status_has_every_field(client):
         "latency_ms": 42,
         "guild_count": 2,
         "member_count": 15,
-        "command_count": sum(len(page["commands"]) for page in h.pages) + 1,
         "commands_run": 7,
         "version": "0123456",
     }
@@ -103,7 +100,7 @@ def test_status_before_the_first_login(client, latency):
     status = json.loads(response.data, parse_constant=lambda value: pytest.fail(f"{value} is not valid json"))
 
     assert status["state"] == "starting"
-    assert [status[key] for key in ("name", "avatar_url", "latency_ms", "started_at", "uptime_seconds")] == [None] * 5
+    assert [status[key] for key in ("name", "avatar_url", "latency_ms", "uptime_seconds")] == [None] * 4
 
 
 def test_no_route_leaks_names_or_ids(client):
@@ -192,4 +189,3 @@ def test_routes_work_with_a_real_bot(marnie, client):
     status = client(marnie.bot).get("/api/status").get_json()
 
     assert (status["state"], status["guild_count"], status["commands_run"]) == ("starting", 0, 0)
-    assert status["started_at"] == marnie.bot.get_cog("Utility").started_at.isoformat()

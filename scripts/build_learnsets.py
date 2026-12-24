@@ -15,7 +15,8 @@ need, and writes plain JSON to assets/json/:
 Run it from the repo root with:  py -m scripts.build_learnsets
 Like the CSVs, the JSON is a snapshot that only changes when this is run and the result committed.'''
 
-import json, os, re, sys, urllib.request
+from src.utils.learn import to_id
+import json, os, re, urllib.request
 
 ROOT_URL = "https://raw.githubusercontent.com/smogon/pokemon-showdown/refs/heads/master/"
 BASE_URL = ROOT_URL + "data/"
@@ -26,17 +27,8 @@ OUT_DIR = os.path.join("assets", "json")
 EFFECTIVENESS_MOVES = {'flyingpress', 'freezedry', 'thousandarrows'}
 
 
-def to_id(text) -> str:
-    '''Showdown's toID: lowercase, keeping only letters and digits.'''
-
-    return re.sub(r"[^a-z0-9]+", "", str(text).lower())
-
-
-class Skipped:
-    '''Stands in for a value the parser skips, like a function or a regex.'''
-
-
-SKIPPED = Skipped()
+# Stands in for a value the parser skips, like a function or a regex.
+SKIPPED = object()
 
 
 class LiteralParser:
@@ -373,7 +365,6 @@ def build_moves(moves: dict) -> dict:
             "selfSwitch": bool(entry.get("selfSwitch")),
             "ohko": bool(entry.get("ohko")),
             "fixedDamage": entry.get("damage") is not None,
-            "isNonstandard": entry.get("isNonstandard"),
             "isZ": bool(entry.get("isZ")),
             "isMax": bool(entry.get("isMax")),
             "nosketch": bool(entry.get("flags", {}).get("nosketch")),
@@ -549,7 +540,7 @@ def build_dexsearch(pokedex: dict, formats_data: dict, learnsets_raw: dict, alia
         else:
             event_ok = True
         mon["lcEligible"] = not mon["prevo"] and mon["nfe"] and not banned and event_ok
-        del mon["isNonstandard"]
+        for key in ("isNonstandard", "prevo", "nfe"): del mon[key]
 
     return result
 
@@ -608,4 +599,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

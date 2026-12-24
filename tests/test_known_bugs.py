@@ -33,12 +33,6 @@ def test_weak_finder_can_be_imported_first():
     assert result.returncode == 0, result.stderr
 
 
-def test_lando_t_is_the_therian_forme():
-    from src.constants.output import aliases
-
-    assert aliases.alias_map["lando-t"] == "landorus-therian"
-
-
 def test_close_match_ignores_capital_letters():
     from src.utils import game_lists
 

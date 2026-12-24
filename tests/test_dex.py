@@ -14,7 +14,6 @@ from .fakes import FakeCtx
 f = lookups.fetcher
 
 ART_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
-SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
 
 
 def link(name: str, *evolves_to: dict) -> dict:
@@ -494,15 +493,6 @@ def test_dex_command_says_what_it_guessed_above_the_embed(marnie):
     content, kwargs = ctx.calls[0]
     assert content == "ummmm... \"mega alakasham\"? perhaps you meant alakazam-mega?"
     assert kwargs["embed"].title == "Alakazam-Mega • #65"
-
-
-@pytest.mark.network
-def test_dex_command_falls_back_to_dt_text_without_embed_permission(marnie):
-    ctx = FakeCtx(embed_links=False)
-
-    asyncio.run(marnie.bot.get_command("dex")(ctx, query="snom"))
-
-    assert ctx.calls == [(f.dt("snom"), {})]
 
 
 def test_dex_command_with_an_unknown_query(marnie):

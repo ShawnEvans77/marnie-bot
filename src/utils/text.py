@@ -31,10 +31,11 @@ def duration(total_seconds: float) -> str:
     if rem_sec > 0 or not duration_parts:
         duration_parts.append(plural(rem_sec, 'second'))
 
-    if len(duration_parts) == 1:
-        return duration_parts[0]
+    return join(duration_parts)
 
-    if len(duration_parts) == 2:
-        return " and ".join(duration_parts)
 
-    return f"{', '.join(duration_parts[:-1])}, and {duration_parts[-1]}"
+def join(names: list[str]) -> str:
+    '''Joins names the way Showdown does: "A", "A and B", or "A, B, and C".'''
+
+    if len(names) <= 2: return " and ".join(names)
+    return f"{', '.join(names[:-1])}, and {names[-1]}"

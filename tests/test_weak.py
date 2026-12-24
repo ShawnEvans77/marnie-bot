@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from src.utils.fetcher import Fetcher
 from src.utils import game_lists, lookups
 from src.constants.types import type_chart
 
@@ -37,13 +38,34 @@ def test_type_chart_matches_showdown():
 
 
 def test_a_pokemon_with_no_types_yet_is_not_given_matchups(monkeypatch):
-    monkeypatch.setattr(w.fetcher, "get_types", lambda pokemon: [])
+    monkeypatch.setattr(Fetcher, "get_types", lambda pokemon: [])
 
     assert w.weak("snom") == "sorry, i don't know what type snom is right now"
 
 
 def test_only_the_unknown_word_is_called_unknown():
     assert w.weak("qzxqzx", " Fire") == "i don't think \"qzxqzx\" is a type or a pokemon... check your spelling?"
+
+
+@pytest.mark.parametrize("types, right", [
+    (("steel", "gost"), ("steel", "ghost")),  # not Seel
+    (("electric", "gost"), ("electric", "ghost")),  # not Electrike
+    (("electrc",), ("electric",)),
+])
+def test_a_mistyped_type_is_not_a_pokemon(types, right):
+    assert w.weak(*types).endswith(w.weak(*right))
+    assert w.weak(*types).startswith("i don't know what type")
+
+
+@pytest.mark.parametrize("query", [("pikachu", "charizard"), ("fire", "pikachu"), ("pikachu", "fire")])
+def test_only_one_pokemon_at_a_time(query):
+    assert w.weak(*query).startswith("i can only do **one** pokemon at a time")
+
+
+def test_a_mistyped_pokemon_is_still_guessed(monkeypatch):
+    monkeypatch.setattr(Fetcher, "get_types", lambda pokemon: ["electric"])
+
+    assert "you meant pikachu\n\nPikachu - (Electric):" in w.weak("pikachuu")
 
 
 def test_type_chart_and_type_csv_have_the_same_types():

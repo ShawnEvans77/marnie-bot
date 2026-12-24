@@ -236,8 +236,7 @@ def evolution_line(evolution: dict | None, current: str | None) -> str | None:
     stages = []
     links = [link for link in [dig(evolution, 'chain')] if isinstance(link, dict)]
 
-    # No real chain is deeper than three stages. The cap is only here so bad data can't loop forever.
-    while links and len(stages) < 10:
+    while links:
         names = [name for link in links if isinstance(name := dig(link, 'species', 'name'), str)]
         if not names: break
 

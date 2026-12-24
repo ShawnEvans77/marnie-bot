@@ -18,7 +18,6 @@ class Pokedex(commands.Cog):
     '''Pokemon lookups: !dt, !dex, !weak, !learn, !ds, sprites, and art.'''
 
     def __init__(self, bot: commands.Bot):
-        self.bot = bot
         self.session = None
 
     async def cog_unload(self):
@@ -35,7 +34,7 @@ class Pokedex(commands.Cog):
 
         url, pokemon = answer
 
-        if self.session is None or self.session.closed:
+        if self.session is None:
             self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
 
         try:

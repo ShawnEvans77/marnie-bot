@@ -11,7 +11,6 @@ MAX_SHOWN = 30       # Showdown's MAX_RANDOM_RESULTS: more results than this get
 SHORT_LENGTH = 10    # Showdown's RESULTS_MAX_LENGTH: how many results a cut-short list shows
 TITLE_LIMIT = 256
 DESCRIPTION_LIMIT = 4096
-MESSAGE_LIMIT = 2000
 
 NO_RESULTS = "No Pokémon found."
 HINT_SERVER = "want every result? add ``all`` to your search and i'll dm you the whole list! <3"
@@ -88,5 +87,4 @@ def build_text(query: str, result: Result, in_dm: bool) -> str:
     elif is_short(result, False): body = f"{short_list(names)}\n\n{HINT_DM if in_dm else HINT_SERVER}"
     else: body = ", ".join(names)
 
-    text = f"**{title(query, len(names))}**\n{body}"
-    return text if len(text) <= MESSAGE_LIMIT else text[:MESSAGE_LIMIT - 1] + "…"
+    return f"**{title(query, len(names))}**\n{body}"

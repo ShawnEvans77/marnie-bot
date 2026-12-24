@@ -1,4 +1,5 @@
-# Everything Marnie needs, plus what the REPL needs. The live bot only installs requirements.txt.
+# Everything Marnie needs, plus what the tests and the REPL need. The live bot only installs requirements.txt.
 -r requirements.txt
 rich
 prompt_toolkit
+pytest

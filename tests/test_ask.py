@@ -38,11 +38,10 @@ def test_cooldown_then_allowed():
 
     assert limits.check(1) is None
     limits.use(1)
-    assert limits.check(1) == "cooldown"
     assert limits.seconds_left(1) == 30
 
     clock.now = 30
-    assert limits.check(1) is None
+    assert limits.seconds_left(1) == 0
 
 
 def test_daily_limits_and_reset():
@@ -1024,7 +1023,7 @@ def test_an_answer_cut_off_before_it_began_is_not_posted(caplog):
     asyncio.run(cog.ask.callback(cog, ctx, question="why is the sky blue?"))
 
     assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
-    assert cog.limits_for("ask").check(ASH.id, "ask") is None  # The use was given back.
+    assert cog.limits["questions"].check(ASH.id, "ask") is None  # The use was given back.
     assert "why is the sky blue" not in caplog.text
 
 

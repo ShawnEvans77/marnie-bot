@@ -3,7 +3,7 @@ Start it with py -m repl.repl, which also makes /reload work.'''
 
 from .look import DIM, MAX_WIDTH, PINK, SOFT, TEXT, body, bubble, card, markdown
 from .repl import RELOAD, RELOAD_TIMING
-from .welcome import HEIGHT, Welcome
+from .welcome import CLEAR, HEIGHT, LEAVE, Welcome
 from pathlib import Path
 from rich import box
 from rich.console import Console, Group
@@ -19,8 +19,6 @@ MESSAGE_LIMIT = 2000
 EMBED_LIMIT = 6000
 JSON_LINES = 40
 GOODBYE = "bye bye! <3"
-LEAVE = ("exit", "quit", "exit()", "quit()")
-CLEAR = ("clear", "cls")
 
 
 class PlainInput:

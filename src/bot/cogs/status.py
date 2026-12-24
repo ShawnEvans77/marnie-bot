@@ -6,7 +6,6 @@ class Status(commands.Cog):
     '''Keeps the numbers Marnie's website shows. It has no commands of its own.'''
 
     def __init__(self, bot: commands.Bot):
-        self.bot = bot
         self.commands_run = 0
         self.disconnected_at = None
 

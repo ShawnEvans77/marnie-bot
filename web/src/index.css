@@ -46,7 +46,6 @@
     scroll-padding-top: 1.5rem;
     background: var(--color-ground);
     color: var(--color-ink);
-    accent-color: var(--color-yell);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -65,7 +64,7 @@
 
   p { text-wrap: pretty; }
 
-  button, summary { cursor: pointer; }
+  button { cursor: pointer; }
   button, a, input { touch-action: manipulation; }
 
   ::selection {
@@ -129,7 +128,6 @@
 
   &:hover { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
   &:active { transform: scale(0.97); }
-  &:disabled { opacity: 0.6; pointer-events: none; }
 }
 
 /* The league card in the hero. It leans toward the pointer. */

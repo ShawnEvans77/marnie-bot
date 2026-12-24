@@ -4,4 +4,4 @@ from .fetcher import Fetcher
 from .weak_finder import Weak
 
 fetcher = Fetcher()
-weaker = Weak(fetcher)
+weaker = Weak()

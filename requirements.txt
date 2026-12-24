@@ -6,7 +6,6 @@ thefuzz
 flask
 flask-cors
 waitress
-pytest
 wordcloud
 Pillow
 anthropic

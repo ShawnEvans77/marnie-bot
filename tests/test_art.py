@@ -1,18 +1,11 @@
 import pytest
 from src.utils import lookups
 from src.utils.fetcher import Fetcher
+from .fakes import FakeResponse
 
 f = lookups.fetcher
 
 ART_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/"
-
-
-class FakeResponse:
-    def __init__(self, data: dict):
-        self.data = data
-
-    def json(self) -> dict:
-        return self.data
 
 
 @pytest.mark.network

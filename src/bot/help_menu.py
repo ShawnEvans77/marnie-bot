@@ -1,9 +1,8 @@
 '''Marnie's help menu: one embed per page, with buttons to flip between pages.'''
 
-from ..constants.output import help as h
+from ..constants.output import dex, help as h
 import discord
 
-color = 0xff76aa
 timeout_seconds = 120
 
 
@@ -16,7 +15,7 @@ def build_embeds(prefix: str, avatar_url: str | None = None) -> list[discord.Emb
         embed = discord.Embed(
             title=f"{page['emoji']} {page['title']}",
             description=f"{page['blurb']}\n{h.intro}",
-            color=color,
+            color=dex.default_color,
         )
 
         for emoji, usage, description in page["commands"]:

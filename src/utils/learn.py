@@ -19,10 +19,12 @@ Left out on purpose, so answers can differ from Showdown's in rare cases:
 
 import json, math, os, re
 from dataclasses import dataclass, field
+from functools import cache
 from thefuzz import fuzz, process
 from ..constants.files import filenames, folders
 from ..constants.output import aliases as marnie_aliases, thresholds
 from .fetcher import Fetcher
+from .text import join
 
 NEWEST_GEN = 9
 OLDEST_GEN = 3
@@ -58,20 +60,12 @@ def source_gen(source: str) -> int:
     return int(source[0])
 
 
-def list_string(names: list[str]) -> str:
-    '''Joins names the way Showdown does: "A", "A and B", or "A, B, and C".'''
-
-    if len(names) <= 1: return "".join(names)
-    if len(names) == 2: return f"{names[0]} and {names[1]}"
-    return f"{', '.join(names[:-1])}, and {names[-1]}"
-
-
 class Data:
     '''Showdown's species, moves, learnsets, and aliases, loaded from assets/json.'''
 
-    def __init__(self, folder: str = os.path.join(folders.asset, folders.json)):
+    def __init__(self):
         def load(filename):
-            with open(os.path.join(folder, filename), encoding="utf-8") as file:
+            with open(os.path.join(folders.asset, folders.json, filename), encoding="utf-8") as file:
                 return json.load(file)
 
         self.learnsets = load(filenames.learnsets_json)
@@ -92,15 +86,11 @@ class Data:
         return self.species.get(to_id(name)) if name else None
 
 
-_data = None
-
-
+@cache
 def data() -> Data:
     '''Loads the data the first time it is needed, so starting Marnie stays quick.'''
 
-    global _data
-    if _data is None: _data = Data()
-    return _data
+    return Data()
 
 
 @dataclass
@@ -172,7 +162,7 @@ class Learner:
         return self.data.get_species(name)
 
     def all_sources(self, species: dict) -> Sources:
-        min_source_gen = max(self.min_source_gen, 3 if self.gen >= 3 else 1, species["gen"])
+        min_source_gen = max(self.min_source_gen, 3, species["gen"])
         return Sources(before=self.gen, after=min_source_gen)
 
     def learnset_parent(self, species: dict, checking_moves: bool = False) -> dict | None:
@@ -183,7 +173,7 @@ class Learner:
 
         if species["prevo"]:
             prevo = self.species(species["prevo"])
-            if prevo is None or prevo["gen"] > max(2, self.gen): return None
+            if prevo is None or prevo["gen"] > self.gen: return None
             return prevo
 
         if species["changesFrom"] and species["baseSpecies"] != "Kyurem":
@@ -422,11 +412,11 @@ class Learner:
             if not set_sources.size():
                 problems.append(f"{name}'s event/egg moves are from an evolution, and are incompatible with its moves from {baby['name']}.")
 
-        if set_sources.baby_only and set_sources.size() and self.gen > 2:
+        if set_sources.baby_only and set_sources.size():
             baby = self.species(set_sources.baby_only)
             set_sources.sources = [
                 source for source in set_sources.sources
-                if not (baby["gen"] > source_gen(source) and not source.startswith('1ST'))
+                if baby["gen"] <= source_gen(source)
                 and not (baby["gen"] > 2 and source == '7V')
             ]
             if set_sources.before < baby["gen"]: set_sources.before = 0
@@ -581,7 +571,7 @@ def learn(text: str) -> str:
     species, fuzzy = found
     if fuzzy: notes.append(f"ummmm... \"{query.species}\"? perhaps you meant {species['name']}?")
 
-    if not species["num"] or species["id"] == 'missingno':
+    if not species["num"]:
         return f"i don't know a pokemon called \"{query.species}\"... check your spelling?"
     if species["gen"] > query.gen:
         return f"{species['name']} didn't exist yet in gen {query.gen}, silly!"
@@ -632,7 +622,7 @@ def describe(species: dict, move_names: list[str], problems: list[str], set_sour
     answer = f"In {gen_name}, "
     if set_sources.is_hidden: answer += f"{species['hiddenAbility'] or 'HA'} "
     verdict = "**can't**" if problems else "**can**"
-    answer += f"{species['name']} {verdict} learn {list_string(move_names)}"
+    answer += f"{species['name']} {verdict} learn {join(move_names)}"
 
     if problems:
         expected = f"{species['name']} can't learn {move_names[0]}."

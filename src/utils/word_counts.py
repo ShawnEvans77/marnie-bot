@@ -12,7 +12,7 @@ from io import BytesIO
 from PIL import Image, ImageFont
 from wordcloud import WordCloud, STOPWORDS as LIBRARY_STOPWORDS
 from wordcloud.wordcloud import FONT_PATH
-import discord, random, re
+import discord, re
 
 MESSAGE_LIMIT = limits.chat_messages
 # Words are counted without their apostrophes, so they are taken out here too.
@@ -25,8 +25,7 @@ PALETTE = ("#ff76aa", "#ff9bc4", "#ffc2dd", "#f7f7fb", "#d7d9e4", "#c3a6ff")
 def sanitize_text(text: str) -> str:
     '''Drops URLs and normalizes message text before tokenization.'''
 
-    without_urls = re.sub(r"https?://\S+|www\.\S+", " ", text)
-    return without_urls.replace("\n", " ").strip()
+    return re.sub(r"https?://\S+|www\.\S+", " ", text)
 
 
 def tokenize_unfiltered(text: str) -> list[str]:
@@ -44,12 +43,6 @@ def filter_stopwords(tokens: list[str]) -> list[str]:
     '''Drops stopwords from an already-tokenized message.'''
 
     return [token for token in tokens if token not in STOPWORDS]
-
-
-def tokenize(text: str) -> list[str]:
-    '''Returns lowercase word tokens for the word cloud, without stopwords.'''
-
-    return filter_stopwords(tokenize_unfiltered(text))
 
 
 def empty_window() -> dict:
@@ -134,11 +127,11 @@ def apply_entry(window: dict, entry: dict, direction: int):
         del author_counters[entry["author_id"]]
 
 
-def add_message(window: dict, message, limit: int = MESSAGE_LIMIT) -> bool:
+def add_message(window: dict, message, limit: int = MESSAGE_LIMIT):
     '''Adds one message to the window, unless it is already there, then trims the window back to the limit.'''
 
     if message.id in window["by_id"]:
-        return False
+        return
 
     entry = build_entry(message)
     window["messages"].append(entry)
@@ -151,8 +144,6 @@ def add_message(window: dict, message, limit: int = MESSAGE_LIMIT) -> bool:
         removed_entry = window["messages"].popleft()
         window["by_id"].pop(removed_entry["id"], None)
         apply_entry(window, removed_entry, direction=-1)
-
-    return True
 
 
 def sort_messages(window: dict):
@@ -209,11 +200,10 @@ def top_chatters_message(window: dict, name_for) -> str:
     return "\n".join([f"**top chatters** out of the last {plural(len(window['messages']), 'message')} here:", *lines])
 
 
-def color_func(*args, random_state=None, **kwargs) -> str:
-    '''Color palette for the word cloud. Uses the seeded random_state from recolor() when given.'''
+def color_func(*args, random_state, **kwargs) -> str:
+    '''Color palette for the word cloud. Uses the seeded random_state from recolor().'''
 
-    rng = random_state if isinstance(random_state, random.Random) else random
-    return rng.choice(PALETTE)
+    return random_state.choice(PALETTE)
 
 
 def png_file(image: Image.Image) -> discord.File:

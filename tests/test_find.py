@@ -7,7 +7,7 @@ import pytest
 from src.constants.api import language
 from src.utils import lookups
 from src.utils.fetcher import Fetcher
-from .fakes import FakeCtx
+from .fakes import FakeCtx, FakeResponse
 
 f = lookups.fetcher
 
@@ -23,13 +23,6 @@ def pokeapi(monkeypatch):
     '''Answers every request with the data stored under the end of its URL, or with a plain effect.'''
 
     answers = {}
-
-    class FakeResponse:
-        def __init__(self, data):
-            self.data = data
-
-        def json(self):
-            return self.data
 
     def get(url):
         return FakeResponse(next((data for end, data in answers.items() if url.endswith(end)), MOVE | text("does something.")))

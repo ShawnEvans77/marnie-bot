@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.14"
       # Installs the newest versions, like a fresh deploy does, so this also catches an update that breaks her.
-      # requirements-dev.txt is requirements.txt plus what the REPL needs.
+      # requirements-dev.txt is requirements.txt plus what the tests and the REPL need.
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -m "not network"
       # PokeAPI being down shouldn't fail the whole run.

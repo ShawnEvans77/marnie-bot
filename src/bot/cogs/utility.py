@@ -1,6 +1,6 @@
 from discord.ext import commands
 from .. import help_menu
-from ..helpers import display_name, find_member, find_user, send_text
+from ..helpers import find_member, find_user, safe_name, send_text
 from ...constants.output import command
 from ...utils.text import duration, shorten
 import random, datetime
@@ -57,4 +57,4 @@ class Utility(commands.Cog):
             await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
             return
 
-        await ctx.send(f"**{display_name(user)}**'s discord id is ``{user.id}``.")
+        await ctx.send(f"**{safe_name(user)}**'s discord id is ``{user.id}``.")

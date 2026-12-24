@@ -162,13 +162,13 @@ def body(text: str) -> Group:
     return Group(*parts)
 
 
-def bubble(content, mark: str = "♥") -> Table:
+def bubble(content) -> Table:
     '''Something Marnie says, with a heart in front.'''
 
     row = Table.grid(padding=(0, 1))
     row.add_column(width=1)
     row.add_column()
-    row.add_row(Text(mark, PINK), content)
+    row.add_row(Text("♥", PINK), content)
     return row
 
 

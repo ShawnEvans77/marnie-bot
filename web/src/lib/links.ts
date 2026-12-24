@@ -16,3 +16,5 @@ export const art = {
   sky: { src: '/art/blue-sky.webp', width: 2000, height: 1125 },
   skySmall: { src: '/art/blue-sky-small.webp', width: 1100, height: 619 },
 }
+
+export const outside = { target: '_blank', rel: 'noreferrer' }

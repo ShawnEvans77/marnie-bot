@@ -93,6 +93,14 @@ def test_mute_cease_announcement_pings_member(frozen_now):
     assert mentions.everyone is False and mentions.roles is False
 
 
+@pytest.mark.parametrize("method", ["announce_mute_start", "announce_mute_cease"])
+def test_names_with_markdown_are_shown_as_typed(frozen_now, method):
+    member = FakeMember(until(minutes=5))
+    member.display_name = "__Ash__"
+
+    assert announce(method, member)[0][0].startswith(r"**\_\_ash\_\_** ")
+
+
 class FakeGuildMember:
     def __init__(self, member_id, name, guild):
         self.id = member_id
@@ -383,7 +391,7 @@ def test_a_long_list_of_muted_people_is_split_and_asks_discord_nothing(marnie, f
     assert len(ctx.sent) > 1 and all(len(text) <= 2000 for text in ctx.sent)
     lines = "\n".join(ctx.sent).splitlines()
     assert len(lines) == 60
-    assert lines[0] == "**a_rather_long_member_name_0** is muted for 6 days, 23 hours, and 58 minutes"
+    assert lines[0] == "**a\\_rather\\_long\\_member\\_name\\_0** is muted for 6 days, 23 hours, and 58 minutes"
 
 
 def test_nobody_muted(marnie, frozen_now):

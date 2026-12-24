@@ -31,15 +31,11 @@ LOOKUP_TOOL = {
 
 
 def make_client():
-    '''Makes the API client, or returns None if the anthropic library isn't installed.
+    '''Makes the API client.
 
     Importing the library takes seconds, so this runs in a worker thread and not when Marnie starts.'''
 
-    try:
-        import anthropic
-    except ImportError:
-        return None
-
+    import anthropic
     return anthropic.AsyncAnthropic()
 
 
@@ -150,13 +146,10 @@ class Ask(commands.Cog):
 
         return self.client
 
-    def limits_for(self, mode: str) -> ask_utils.UsageLimits:
-        return self.limits[claude.groups[mode]]
-
     def refund(self, ctx, mode: str):
         '''Gives a use back when it didn't get an answer.'''
 
-        self.limits_for(mode).refund(ctx.author.id, mode)
+        self.limits[claude.groups[mode]].refund(ctx.author.id, mode)
 
     @commands.command()
     async def ask(self, ctx, *, question: str = None):
@@ -236,7 +229,7 @@ class Ask(commands.Cog):
         if transcript is None:
             self.refund(ctx, "settle")
             if people:
-                names = " and ".join(f"**{ask_utils.name_of(member)}**" for member in people)
+                names = " and ".join(f"**{discord.utils.escape_markdown(ask_utils.name_of(member))}**" for member in people)
                 await say(ctx, f"i don't see {names} both talking here recently... nothing to settle")
             else:
                 await say(ctx, "i don't see anyone going back and forth here recently... nothing to settle")

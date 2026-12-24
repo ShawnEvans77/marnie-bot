@@ -44,3 +44,11 @@ def freeze_time(monkeypatch, module, now: datetime.datetime):
             return now
 
     monkeypatch.setattr(module.datetime, "datetime", FrozenDatetime)
+
+
+class FakeResponse:
+    def __init__(self, data: dict):
+        self.data = data
+
+    def json(self) -> dict:
+        return self.data
