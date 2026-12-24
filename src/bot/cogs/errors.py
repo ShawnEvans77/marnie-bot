@@ -1,7 +1,9 @@
 from discord.ext import commands
-import logging, requests
+import discord, logging, requests
 
 log = logging.getLogger(__name__)
+
+SOMETHING_BROKE = "oh no, something broke on my end... try again in a bit?"
 
 
 def pokeapi_error_message(error: requests.RequestException) -> str:
@@ -18,7 +20,7 @@ def pokeapi_error_message(error: requests.RequestException) -> str:
 
 
 class Errors(commands.Cog):
-    '''Turns command errors into replies, or logs them.'''
+    '''Replies when a command fails, and logs every failure that isn't PokeAPI's.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -36,3 +38,8 @@ class Errors(commands.Cog):
             return
 
         log.error("Ignoring exception in command %s", ctx.command, exc_info=error)
+
+        try:
+            await ctx.send(SOMETHING_BROKE)
+        except discord.HTTPException:
+            pass  # The command may have crashed because she can't send messages here.

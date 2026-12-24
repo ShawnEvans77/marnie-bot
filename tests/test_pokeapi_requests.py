@@ -4,12 +4,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+import discord
 import pytest
 import requests
 from discord.ext import commands
 
 from src.utils import lookups
-from src.bot.cogs.errors import pokeapi_error_message
+from src.bot.cogs.errors import SOMETHING_BROKE, pokeapi_error_message
 from src.constants.api import urls
 from src.utils.fetcher import Fetcher
 from .fakes import FakeCtx
@@ -96,21 +97,45 @@ def test_failed_lookup_tells_the_user(marnie):
     assert asyncio.run(scenario()) == ["sorry, i couldn't reach pokeapi right now... try again in a bit?"]
 
 
-def test_other_errors_are_logged_and_not_sent(marnie, caplog):
+def test_a_crash_is_logged_and_tells_the_user(marnie, monkeypatch, caplog):
+    '''PokeAPI answers here, but without the stats !dt needs.'''
+
+    monkeypatch.setattr(Fetcher, "get", staticmethod(lambda url: FakeResponse({"types": [], "abilities": []})))
+    ctx = FakeCtx()
+
     async def scenario():
-        ctx = FakeCtx()
-        await marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandInvokeError(KeyError("oops")))
-        return ctx.sent
+        with pytest.raises(KeyError) as crash:
+            await marnie.bot.get_command("dt")(ctx, query="snom")
+        await marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandInvokeError(crash.value))
 
     with caplog.at_level(logging.ERROR, logger="src"):
-        assert asyncio.run(scenario()) == []
+        asyncio.run(scenario())
 
+    assert ctx.sent == [SOMETHING_BROKE]
     assert "Ignoring exception in command" in caplog.text
+    assert "KeyError: 'stats'" in caplog.text
 
 
-def test_unknown_commands_are_not_logged(marnie, caplog):
-    asyncio.run(marnie.bot.get_cog("Errors").on_command_error(FakeCtx(), commands.CommandNotFound('Command "lol" is not found')))
+def test_a_crash_where_she_cant_talk_is_still_logged(marnie, caplog):
+    forbidden = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "missing permissions")
+    ctx = FakeCtx()
 
+    async def refuse(content):
+        raise forbidden
+
+    ctx.send = refuse
+
+    with caplog.at_level(logging.ERROR, logger="src"):
+        asyncio.run(marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandInvokeError(forbidden)))
+
+    assert "missing permissions" in caplog.text
+
+
+def test_unknown_commands_are_ignored(marnie, caplog):
+    ctx = FakeCtx()
+    asyncio.run(marnie.bot.get_cog("Errors").on_command_error(ctx, commands.CommandNotFound('Command "lol" is not found')))
+
+    assert ctx.sent == []
     assert caplog.text == ""
 
 
