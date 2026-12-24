@@ -12,9 +12,9 @@ I try to keep her online as much as I can!
 
 **The easiest way is her website: [marnie-bot.onrender.com](https://marnie-bot.onrender.com).** Press **Add to Discord**, pick your server, and you're done. You can also see if she's online and look through all of her commands there, or try a few on her own team.
 
-[<img src="docs/website.webp" alt="Marnie's website, with an Add to Discord button and a card showing that she's online" width="800">](https://marnie-bot.onrender.com)
+[<img src="docs/website.webp" alt="Marnie's website, with an Add to Discord button and a card showing that she's online" width="100%">](https://marnie-bot.onrender.com)
 
-<img src="docs/demo.webp" alt="The website's demo, where Marnie answers !dt grimmsnarl in a Discord-style chat next to six Pokemon to pick from" width="800">
+<img src="docs/demo.webp" alt="The website's demo, where Marnie answers !dt grimmsnarl in a Discord-style chat next to six Pokemon to pick from" width="100%">
 
 If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
@@ -99,15 +99,15 @@ Here are some examples of what she can output:
 
 For more detail than !dt, there's !dex:
 
-<img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="600">
+<img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="100%">
 
 You can ask her anything with !ask, or get a longer answer with !explain:
 
-<img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="700">
+<img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="100%">
 
 And !wtp starts a round of Who's That Pokemon. She shows the picture on the left, and the one on the right once somebody gets it:
 
-<img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="500">
+<img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="100%">
 
 ## Commands
 All of her commands are as follows:
@@ -144,7 +144,7 @@ All of her commands are as follows:
 
 Marnie has a REPL, so you can use her in your terminal without Discord. I use it to try changes and find bugs before they reach the real bot.
 
-<img src="docs/repl-welcome.webp" alt="Marnie's REPL: a welcome box with Mochi, a round cream critter with pink ears and a smile, next to commands to try and recent commands, and an input box suggesting Pokemon, moves, and items for 'dex mor'" width="700">
+<img src="docs/repl-welcome.webp" alt="Marnie's REPL: a welcome box with Mochi, a round cream critter with pink ears and a smile, next to commands to try and recent commands, and an input box suggesting Pokemon, moves, and items for 'dex mor'" width="100%">
 
 You don't need a Discord token. It does need two extra packages, which the live bot doesn't install. From the project's folder:
 
@@ -167,11 +167,11 @@ The `!` is optional, so `dt morpeko` and `!dt morpeko` both work. You can also l
 
 Typos, aliases, and dex numbers work the same way as in Discord.
 
-<img src="docs/repl-types.webp" alt="The REPL correcting a typo in !dt and showing the matchups of fire/flying when only the types are typed, with each type in its own color" width="700">
+<img src="docs/repl-types.webp" alt="The REPL correcting a typo in !dt and showing the matchups of fire/flying when only the types are typed, with each type in its own color" width="100%">
 
 Suggestions show up while you type, and they fit the command. `!learn` suggests a Pokemon first and then moves, and `!ds` suggests types, tiers, moves, and abilities. Names you used recently come first.
 
-<img src="docs/repl-search.webp" alt="The REPL answering !ds and !learn, and suggesting moves that start with 'thu'" width="700">
+<img src="docs/repl-search.webp" alt="The REPL answering !ds and !learn, and suggesting moves that start with 'thu'" width="100%">
 
 | Key | What it does |
 | --- | --- |
@@ -187,15 +187,15 @@ You can paste several commands at once, one on each line, and each one is shown 
 
 `!dex` is a card with type colors, stat bars, type matchups, and a picture:
 
-<img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its sprite drawn in colored blocks, stat bars, and type matchups" width="700">
+<img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its sprite drawn in colored blocks, stat bars, and type matchups" width="100%">
 
 `!sprite`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw the picture on its own:
 
-<img src="docs/repl-sprite.webp" alt="Pikachu's sprite drawn in the terminal with colored blocks" width="700">
+<img src="docs/repl-sprite.webp" alt="Pikachu's sprite drawn in the terminal with colored blocks" width="100%">
 
 `!wtp` works too. You have 30 seconds to guess, and Ctrl+C gives up:
 
-<img src="docs/repl-wtp.webp" alt="A round of Who's That Pokemon in the terminal, with a black silhouette on pink and a box to type a guess in" width="700">
+<img src="docs/repl-wtp.webp" alt="A round of Who's That Pokemon in the terminal, with a black silhouette on pink and a box to type a guess in" width="100%">
 
 Pictures are made of half blocks (`▀`). Each character shows two pixels: the text color is the top one, and the background color is the bottom one. Small sprites are drawn at their real size, one block for each pixel. Ones that need to be a little smaller keep their solid colors, so they stay sharp, and bigger pictures are blended. In a window under 72 characters wide, the `!dex` card leaves its picture out.
 
@@ -203,7 +203,7 @@ Pictures are made of half blocks (`▀`). Each character shows two pixels: the t
 
 ### Debugging with it
 
-<img src="docs/repl-dev.webp" alt="The REPL timing a command, then showing its raw Discord text and part of PokeAPI's JSON" width="700">
+<img src="docs/repl-dev.webp" alt="The REPL timing a command, then showing its raw Discord text and part of PokeAPI's JSON" width="100%">
 
 | Command | What it does |
 | --- | --- |
