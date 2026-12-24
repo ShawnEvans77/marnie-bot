@@ -211,6 +211,19 @@ def test_every_result_is_split_over_embeds_that_fit_discord():
     assert shown == result.names
 
 
+def test_pages_leave_room_for_the_comma_at_the_end():
+    # Two names and ", " fill the limit exactly, so the comma for the next page wouldn't fit.
+    assert ds_embed.pages(["aaaa", "bbbb", "cccc"], limit=10) == ["aaaa,", "bbbb,", "cccc"]
+    assert ds_embed.pages(["aaaa", "bbbb", "cccc"], limit=11) == ["aaaa, bbbb,", "cccc"]
+
+
+@pytest.mark.parametrize("query", ["protect, all", "!steel, all", "!flying, all", "atk > 30, all"])
+def test_searches_that_used_to_be_one_character_too_long(query):
+    embeds = ds_embed.build_embeds(query, ds.dexsearch(query), full=True, in_dm=True)
+
+    assert all(len(embed.description) <= 4096 for embed in embeds)
+
+
 def test_no_results_and_one_result_read_naturally():
     assert ds_embed.build_embeds("stellar", Result([]), full=False, in_dm=False)[0].description == "No Pokémon found."
     assert ds_embed.build_embeds("hp=255", Result(["Blissey"]), full=False, in_dm=False)[0].title == "!ds hp=255 (1 result)"

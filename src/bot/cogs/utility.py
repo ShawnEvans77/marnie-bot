@@ -33,10 +33,18 @@ class Utility(commands.Cog):
 
     @commands.command()
     async def pick(self, ctx, *, query: str = None):
-        if query is not None:
-            await send_text(ctx, f"i randomly selected: {random.choice(query.split(',')).strip()}")
+        options = [option.strip() for option in (query or "").split(",") if option.strip()]
+
+        if options:
+            await send_text(ctx, f"i randomly selected: {random.choice(options)}")
         else:
             await ctx.send("how can i ``!pick`` from **no options**?\n\nremember, if you wanna use the ``!pick`` command, you type a set of comma separated values after ``!pick``. for example: ``!pick socks, shoes``")
+
+    def shared_users(self, person) -> list:
+        '''Everyone who is in a server with both this person and Marnie. In a DM, nobody else can be looked up.'''
+
+        shared = {member.id for guild in person.mutual_guilds for member in guild.members}
+        return [user for user in self.bot.users if user.id in shared]
 
     @commands.command(name="id")
     async def id_(self, ctx, *, query: str = None):
@@ -44,7 +52,7 @@ class Utility(commands.Cog):
             await ctx.send(f"your discord id is ``{ctx.author.id}``.")
             return
 
-        user = find_member(ctx.guild, query) if ctx.guild is not None else find_user(self.bot.users, query)
+        user = find_member(ctx.guild, query) if ctx.guild is not None else find_user(self.shared_users(ctx.author), query)
         if user is None:
             await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
             return

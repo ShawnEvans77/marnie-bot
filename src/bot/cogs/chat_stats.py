@@ -5,15 +5,22 @@ from ...utils.text import shorten
 from collections import Counter
 import discord, asyncio, logging
 
+# A full window takes about 6 MB, and Render's free tier only has 512 MB.
+MAX_WINDOWS = 20
+
 
 class ChatStats(commands.Cog):
     '''!wc and !top. Both read one cached window of each channel's latest messages,
-    which is warmed in the background on a channel's first message after startup.'''
+    which is warmed in the background on a channel's first message after startup.
 
-    def __init__(self, bot: commands.Bot, message_limit: int = word_counts.MESSAGE_LIMIT):
+    Only max_windows of them are kept. Once there are that many, a channel without one gets it when
+    someone uses a command there, in place of the channel that has been quiet the longest.'''
+
+    def __init__(self, bot: commands.Bot, message_limit: int = word_counts.MESSAGE_LIMIT, max_windows: int = MAX_WINDOWS):
         self.bot = bot
         self.message_limit = message_limit
-        self.windows = {}
+        self.max_windows = max_windows
+        self.windows = {}  # The channel used the longest ago comes first.
         self.locks = {}
         self.warm_queue = None
         self.warm_task = None
@@ -77,6 +84,7 @@ class ChatStats(commands.Cog):
         window = self.windows.get(message.channel.id)
         if window is not None:
             word_counts.add_message(window, message, self.message_limit)
+            self.keep(message.channel.id, window)
 
         self.schedule_warmup(message.channel)
 
@@ -120,6 +128,15 @@ class ChatStats(commands.Cog):
             self.locks[channel_id] = asyncio.Lock()
         return self.locks[channel_id]
 
+    def keep(self, channel_id: int, window: dict):
+        '''Stores a window as the last used one, and drops the one used the longest ago if there are too many.'''
+
+        self.windows.pop(channel_id, None)
+        self.windows[channel_id] = window
+
+        if len(self.windows) > self.max_windows:
+            del self.windows[next(iter(self.windows))]
+
     async def rebuild(self, channel) -> dict:
         '''Rebuilds a channel's window from its history. Callers must hold the channel's lock.'''
 
@@ -130,7 +147,7 @@ class ChatStats(commands.Cog):
         for message in reversed(recent_messages):
             word_counts.add_message(window, message, self.message_limit)
 
-        self.windows[channel.id] = window
+        self.keep(channel.id, window)
         return window
 
     async def refresh(self, channel) -> dict:
@@ -170,6 +187,7 @@ class ChatStats(commands.Cog):
             if catch_up_from is not None:
                 word_counts.sort_messages(window)
 
+            self.keep(channel.id, window)
             return window
 
     def schedule_warmup(self, channel):
@@ -181,6 +199,10 @@ class ChatStats(commands.Cog):
 
         channel_id = channel.id
         if channel_id in self.windows or channel_id in self.warm_pending or channel_id in self.warm_skipped:
+            return
+
+        # Warming never pushes out another window. Otherwise busy channels would keep rebuilding each other's.
+        if len(self.windows) + len(self.warm_pending) >= self.max_windows:
             return
 
         if not channel.permissions_for(guild.me).read_message_history:
@@ -201,7 +223,7 @@ class ChatStats(commands.Cog):
         while True:
             channel = await self.warm_queue.get()
             try:
-                if channel.id not in self.windows:
+                if channel.id not in self.windows and len(self.windows) < self.max_windows:
                     await self.refresh(channel)
             except discord.Forbidden:
                 self.warm_skipped.add(channel.id)

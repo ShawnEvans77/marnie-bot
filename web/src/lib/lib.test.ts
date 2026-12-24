@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchStatus, isStatus, moodOf, parseBots } from './bots'
 import { isCommandList, savedCommands, search } from './commands'
 import { duration } from './format'
+import { links } from './links'
 
 const bot = { name: 'a', url: 'https://a.example' }
 const online = { state: 'online', guild_count: 1 }
@@ -43,6 +44,30 @@ describe('fetchStatus', () => {
     setTimeout(() => controller.abort(), 5)
     await expect(asking).rejects.toHaveProperty('name', 'AbortError')
   })
+
+  it('works in browsers without AbortSignal.any', async () => {
+    vi.stubGlobal('AbortSignal', { any: undefined, timeout: undefined })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(online)))
+    expect(await fetchStatus(bot, new AbortController().signal, 1000, 1)).toEqual(online)
+  })
+
+  it('ends a request that hangs, when time runs out or it is called off', async () => {
+    const hang = (_: string, { signal }: RequestInit) =>
+      new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason)))
+    vi.stubGlobal('fetch', vi.fn(hang))
+    expect(await fetchStatus(bot, new AbortController().signal, 20, 5)).toBeNull()
+
+    const controller = new AbortController()
+    const asking = fetchStatus(bot, controller.signal, 60_000, 5)
+    setTimeout(() => controller.abort(), 5)
+    await expect(asking).rejects.toHaveProperty('name', 'AbortError')
+  })
+})
+
+it('asks for every permission her commands use', () => {
+  const permissions = BigInt(new URL(links.invite).searchParams.get('permissions')!)
+  const needed = { viewChannel: 10n, sendMessages: 11n, embedLinks: 14n, attachFiles: 15n, readMessageHistory: 16n }
+  expect(permissions).toBe(Object.values(needed).reduce((sum, bit) => sum + (1n << bit), 0n))
 })
 
 it('only trusts bodies with a known state', () => {

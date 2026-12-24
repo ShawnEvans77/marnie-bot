@@ -4,4 +4,5 @@ nat_map = {
     "galarian": "galar",
     "alolan": "alola",
     "hisuian": "hisui",
+    "paldean": "paldea",
 }

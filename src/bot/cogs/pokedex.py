@@ -71,6 +71,7 @@ class Pokedex(commands.Cog):
             await send_text(ctx, entry)
         else:
             await ctx.send(entry.note, embed=dex_embed.build_embed(entry))
+            for other in entry.also: await ctx.send(embed=dex_embed.build_embed(other))
 
     @commands.command()
     async def weak(self, ctx, *, query: str = None):

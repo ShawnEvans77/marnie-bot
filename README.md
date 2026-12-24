@@ -16,7 +16,7 @@ I try to keep her online as much as I can!
 
 <img src="docs/demo.webp" alt="The website's demo, where Marnie answers !dt grimmsnarl in a Discord-style chat next to six Pokemon to pick from" width="100%">
 
-If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
+If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
 <img src="https://i.imgur.com/iTYDXwZ.png"></img>
 

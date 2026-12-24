@@ -48,7 +48,7 @@ def pages(names: list[str], limit: int = DESCRIPTION_LIMIT) -> list[str]:
 
     for name in names:
         joined = f"{current}, {name}" if current else name
-        if len(joined) > limit:
+        if len(joined) + 1 > limit:  # The 1 is the comma that a page ends with.
             pieces.append(current + ",")
             current = name
         else:

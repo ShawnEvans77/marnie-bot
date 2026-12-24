@@ -7,6 +7,7 @@ from .text import shorten
 from collections.abc import Callable
 from typing import NamedTuple
 from requests.adapters import HTTPAdapter
+from thefuzz import fuzz
 from urllib3.util.retry import Retry
 import requests, pandas
 
@@ -82,7 +83,9 @@ class Fetcher:
 
         if not found: return Fetcher.unknown(query)
 
-        return (Fetcher.fuzzy(query, found.name) if found.fuzzy else "") + found.kind.describe(found.name, found.response)
+        note = Fetcher.fuzzy(query, found[0].name) if found[0].fuzzy else ""
+
+        return note + "\n".join(match.kind.describe(match.name, match.response) for match in found)
 
     def dex(self, query: str) -> DexEntry | str:
         '''Looks a query up the same way dt() does, but returns everything the !dex embed needs
@@ -90,58 +93,71 @@ class Fetcher:
 
         For a Pokemon it also asks PokeAPI for the species (dex entry, egg groups, and so on) and
         its evolution chain. Those two are extras: if either can't be fetched, it is left as None
-        and the embed simply leaves that part out.'''
+        and the embed simply leaves that part out.
+
+        If the name belongs to more than one thing, the others are in the entry's "also".'''
 
         found = self.find(query)
 
         if not found: return Fetcher.unknown(query)
 
-        data = found.response.json()
+        entry, *entry_also = [DexEntry(kind=match.kind.label, name=match.name, data=match.response.json()) for match in found]
+        entry.also = entry_also
 
-        entry = DexEntry(
-            kind=found.kind.label,
-            name=found.name,
-            data=data,
-            note=Fetcher.fuzzy(query, found.name).strip() if found.fuzzy else None,
-        )
+        if found[0].fuzzy: entry.note = Fetcher.fuzzy(query, entry.name).strip()
 
         if entry.kind == "pokemon":
-            entry.species = Fetcher.get_extra((data.get('species') or {}).get('url'))
+            entry.species = Fetcher.get_extra((entry.data.get('species') or {}).get('url'))
             entry.evolution = Fetcher.get_extra(((entry.species or {}).get('evolution_chain') or {}).get('url'))
 
         return entry
 
-    def find(self, query: str) -> Found | None:
-        '''Works out what a query means and requests it from PokeAPI. Tries, in order: a Pokemon
-        alias, dex number, or flavor, then an exact name, then the closest fuzzy match.
-        Returns None if nothing matches.'''
+    def find(self, query: str) -> list[Found]:
+        '''Works out what a query means and requests it from PokeAPI. Tries, in order: an exact name,
+        then a Pokemon alias, dex number, or flavor, then the closest fuzzy match in any list.
+        Returns an empty list if nothing matches.
+
+        There is almost always one match. A few names are shared, like the item and the move
+        Metronome, and then every one of them is returned.'''
 
         sanitized_query = Fetcher.sanitize(query)
-        mon_sanitized_query = Fetcher.mon_sanitize(sanitized_query)
 
         def request(kind: Kind, name: str, fuzzy: bool = False) -> Found:
             return Found(kind, name, Fetcher.get(kind.url+name), fuzzy)
 
-        if name := Fetcher.special_name(sanitized_query):
-            return request(self.kinds[0], name)
-
-        for kind in self.kinds:
-            if sanitized_query in kind.names:
-                return request(kind, sanitized_query)
-            if kind.label == "pokemon" and mon_sanitized_query in kind.names:
-                return request(kind, mon_sanitized_query)
-
-        for kind in self.kinds:
-            closest = kind.names.close_match(mon_sanitized_query if kind.label == "pokemon" else sanitized_query)
+        def spellings(kind: Kind) -> list[str]:
+            if kind.label != "pokemon": return [sanitized_query]
 
             # PokeAPI writes "mega alakazam" as "alakazam-mega", so that order is tried first.
-            if not closest and kind.label == "pokemon" and mon_sanitized_query != sanitized_query:
-                closest = kind.names.close_match(sanitized_query)
+            return [Fetcher.mon_sanitize(sanitized_query), sanitized_query]
 
-            if closest:
-                return request(kind, closest, fuzzy=True)
+        exact = []
 
-        return None
+        for kind in self.kinds:
+            if name := next((name for name in spellings(kind) if name in kind.names), None):
+                exact.append(request(kind, name))
+
+        # Celebrate is a move, and also an ability from a spin-off that PokeAPI says nothing about.
+        # Extra matches like that ability are left out.
+        if exact: return exact[:1] + [match for match in exact[1:] if Fetcher.get_effect(match.response.json())]
+
+        if name := Fetcher.special_name(sanitized_query):
+            return [request(self.kinds[0], name)]
+
+        closest = []
+
+        for kind in self.kinds:
+            for spelling in spellings(kind):
+                if name := kind.names.close_match(spelling):
+                    closest.append((fuzz.ratio(spelling, name), kind, name))
+                    break
+
+        if not closest: return []
+
+        # max() keeps the first of equal scores, so a Pokemon wins a tie.
+        _, kind, name = max(closest, key=lambda match: match[0])
+
+        return [request(kind, name, fuzzy=True)]
 
     def dt_pokemon(self, pokemon: str, response: requests.models.Response) -> str:
         '''Returns information on a given Pokemon. Information returned consists of the Pokemon's
@@ -289,7 +305,11 @@ class Fetcher:
         tokens[0] = nationalities.nat_map.get(tokens[0], tokens[0])
 
         if (tokens[0] in prefixes.pre_tuple) and (len(tokens) >= 2):
-            return "-".join([tokens[1], tokens[0], *tokens[2:]])
+            form, *name = tokens
+            orders = ["-".join([*name[:end], form, *name[end:]]) for end in range(1, len(name) + 1)]
+
+            # The form goes after the first word ("charizard-mega-y"), unless the Pokemon's name is longer ("mr-mime-galar").
+            return next((order for order in orders if order in game_lists.pokemon), orders[0])
 
         return token
              
@@ -316,7 +336,8 @@ class Fetcher:
             if entry['language']['name'] == language.curr_lang:
                 effect = f"{entry['effect']}"
 
-        if not json.get('effect_entries'):
+        # PokeAPI's own effect text is only in a few languages. The games' text is in many more.
+        if not effect:
             for entry in json.get('flavor_text_entries') or []:
                 if entry['language']['name'] == language.curr_lang:                        
                     effect = f"{entry['text']}" if 'text' in entry else f"{entry['flavor_text']}"

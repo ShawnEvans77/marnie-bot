@@ -77,6 +77,10 @@ def test_lowercase_leaves_code_alone():
     assert lowercase_outside_code(text) == "use `print(True)` here.\n```python\nX = None\n```\ndone <3"
 
 
+def test_lowercase_leaves_links_alone():
+    assert lowercase_outside_code("Watch https://youtu.be/dQw4w9WgXcQ OK?") == "watch https://youtu.be/dQw4w9WgXcQ ok?"
+
+
 def test_split_message_fits_discord():
     text = ("word " * 300 + "\n\n") * 3
     pieces = split_message(text, limit=2000)
@@ -663,6 +667,28 @@ def test_review_with_empty_chat_is_refunded():
     assert not messages.calls
     assert "nothing here" in ctx.sent[0]
     assert cog.limits["reviews"].check(ASH.id) is None
+
+
+@pytest.mark.parametrize("name, group", [("settle", "settles"), ("review", "reviews")])
+@pytest.mark.parametrize("error, says", [
+    (discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "no"), "not allowed to read"),
+    (discord.DiscordServerError(SimpleNamespace(status=503, reason="Unavailable"), "no"), "couldn't read the chat right now"),
+    (ConnectionResetError(), "couldn't read the chat right now"),
+])
+def test_a_chat_that_cant_be_read_is_refunded(name, group, error, says):
+    async def broken_history(**options):
+        raise error
+        yield
+
+    cog, messages = make_cog(response("ok"))
+    ctx = FakeAskCtx()
+    ctx.channel.history = broken_history
+
+    asyncio.run(getattr(cog, name).callback(cog, ctx, query=None))
+
+    assert not messages.calls
+    assert says in ctx.sent[0]
+    assert cog.limits[group].check(ASH.id) is None
 
 
 def test_review_cooldown_is_one_minute():

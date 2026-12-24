@@ -71,6 +71,8 @@ def test_guess_is_accepted(identifier: str, species: str, guess: str):
     ('pikachu', 'pikachu', 'pichu'),
     ('alakazam-mega', 'alakazam', 'kadabra'),
     ('alakazam-mega', 'alakazam', 'mega'),
+    ('pikachu', 'pikachu', '!dt pikachu'),
+    ('charizard', 'charizard', '!dex charizard'),
 ])
 def test_guess_is_rejected(identifier: str, species: str, guess: str):
     assert wtp.guess_matches(guess, make_round(identifier, species)) is False

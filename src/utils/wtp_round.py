@@ -1,7 +1,7 @@
 '''Building and judging rounds of !wtp (who's that pokemon).'''
 
 from ..constants.api import urls
-from ..constants.output import aliases
+from ..constants.output import aliases, command
 from . import game_lists
 from .dex import art_url, sprite_url
 from .fetcher import Fetcher
@@ -43,10 +43,10 @@ def guess_matches(guess: str, wtp_round: dict) -> bool:
     '''Returns whether a chat message names the round's Pokemon. Forms never matter:
     for Landorus-Therian, "landorus", "landorus-therian", "landorustherian", and any
     other Landorus form are all correct. Small typos are forgiven, unless the guess
-    is the name of a different Pokemon.'''
+    is the name of a different Pokemon. Commands, like "!dt landorus", are never guesses.'''
 
     guess = guess.strip()
-    if not guess or len(guess) > 40:
+    if not guess or len(guess) > 40 or guess.startswith(command.prefix):
         return False
 
     sanitized = Fetcher.sanitize(guess)

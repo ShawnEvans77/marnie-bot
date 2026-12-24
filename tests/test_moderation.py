@@ -2,10 +2,11 @@ import asyncio
 import datetime
 from types import SimpleNamespace
 
+import discord
 import pytest
 
 from src.bot.cogs import moderation
-from src.bot.cogs.moderation import Moderation, discord_mute_preset, mute_duration
+from src.bot.cogs.moderation import Moderation, can_send, discord_mute_preset, mute_duration
 from .fakes import FakeCtx, freeze_time
 
 
@@ -298,3 +299,95 @@ def test_people_already_muted_at_startup_get_an_unmute_announcement(frozen_now, 
 
     assert slept == [3600]
     assert announced == [unmuted]
+
+
+def channel_allowing(kind, **permissions):
+    '''A channel or thread where Marnie has only these permissions.'''
+
+    class Channel(kind):
+        def __init__(self): pass
+        def permissions_for(self, member): return discord.Permissions(view_channel=True, **permissions)
+
+    return Channel()
+
+
+@pytest.mark.parametrize("kind, permissions, expected", [
+    (discord.TextChannel, dict(send_messages=True), True),
+    (discord.TextChannel, dict(send_messages_in_threads=True), False),
+    (discord.Thread, dict(send_messages_in_threads=True), True),
+    (discord.Thread, dict(send_messages=True), False),
+])
+def test_threads_and_channels_have_their_own_permission(kind, permissions, expected):
+    assert can_send(channel_allowing(kind, **permissions), SimpleNamespace(me=object())) is expected
+
+
+def test_unmute_is_still_announced_if_the_mute_message_fails(frozen_now, unmuting):
+    cog, announced, _ = unmuting
+    member, unmuted = muted_member(minutes=5)
+
+    async def refuse(member):
+        raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "missing permissions")
+
+    cog.announce_mute_start = refuse
+
+    async def scenario():
+        with pytest.raises(discord.Forbidden):
+            await cog.on_member_update(SimpleNamespace(timed_out_until=None), member)
+        await asyncio.gather(*cog.mute_cease_tasks.values())
+
+    asyncio.run(scenario())
+
+    assert announced == [unmuted]
+
+
+def test_rejoining_while_muted_still_gets_an_unmute_announcement(frozen_now, unmuting):
+    cog, announced, slept = unmuting
+    member, unmuted = muted_member(minutes=5)
+    cog.last_spoken_channels = {(7, 42): 1}
+
+    async def scenario():
+        cog.schedule_mute_cease(member)
+        await cog.on_member_remove(member)
+        assert cog.mute_cease_tasks == {}
+        await cog.on_member_join(member)
+        await asyncio.gather(*cog.mute_cease_tasks.values())
+
+    asyncio.run(scenario())
+
+    assert slept == [300]
+    assert announced == [unmuted]
+    assert cog.last_spoken_channels == {(7, 42): 1}
+
+
+def test_joining_without_a_mute_schedules_nothing(frozen_now, unmuting):
+    cog, _, _ = unmuting
+    member = FakeMember()
+    member.guild = SimpleNamespace(id=7)
+    cog.last_spoken_channels = {(7, 42): 1}
+
+    asyncio.run(cog.on_member_join(member))
+    asyncio.run(cog.on_member_remove(member))
+
+    assert cog.mute_cease_tasks == {}
+    assert cog.last_spoken_channels == {}
+
+
+def test_a_long_list_of_muted_people_is_split_and_asks_discord_nothing(marnie, frozen_now):
+    guild = FakeGuild(*(f"a_rather_long_member_name_{number}" for number in range(60)), "free")
+    for member in guild.members: member.timed_out_until = until(days=6, hours=23, minutes=58)
+    guild.members[-1].timed_out_until = until(minutes=-1)
+    ctx = FakeCtx(guild)
+
+    asyncio.run(marnie.bot.get_command("muted")(ctx))
+
+    assert len(ctx.sent) > 1 and all(len(text) <= 2000 for text in ctx.sent)
+    lines = "\n".join(ctx.sent).splitlines()
+    assert len(lines) == 60
+    assert lines[0] == "**a_rather_long_member_name_0** is muted for 6 days, 23 hours, and 58 minutes"
+
+
+def test_nobody_muted(marnie, frozen_now):
+    guild = FakeGuild("snom")
+    guild.members[0].timed_out_until = None
+
+    assert run_command(marnie, "muted", FakeCtx(guild)) == "nobody is muted right now"

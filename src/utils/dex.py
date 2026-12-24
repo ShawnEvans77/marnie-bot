@@ -6,7 +6,7 @@ leave that part out instead of crashing or showing something wrong.'''
 
 from ..constants.api import language
 from ..constants.output import dex as d, formatters
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -20,6 +20,7 @@ class DexEntry:
         note - The "perhaps you meant" line if the query was a fuzzy match, otherwise None.
         species - A Pokemon's species JSON, or None if there isn't any.
         evolution - A Pokemon's evolution chain JSON, or None if there isn't any.
+        also - Entries for the other things with the same name, like the move Metronome after the item.
     '''
 
     kind: str
@@ -28,6 +29,7 @@ class DexEntry:
     note: str | None = None
     species: dict | None = None
     evolution: dict | None = None
+    also: list['DexEntry'] = field(default_factory=list)
 
 
 def dig(data, *keys):

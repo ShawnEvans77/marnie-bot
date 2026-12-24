@@ -48,3 +48,8 @@ def test_only_the_unknown_word_is_called_unknown():
 
 def test_type_chart_and_type_csv_have_the_same_types():
     assert set(type_chart.all_types) == set(game_lists.types)
+
+
+def test_the_same_type_twice_counts_once():
+    assert w.weak("fire", "fire") == w.weak("fire") == w.weak("Fire", " fire")
+    assert w.weak("fyre", "fire").endswith(w.weak("fire"))

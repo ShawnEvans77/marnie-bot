@@ -1,5 +1,5 @@
 export const links = {
-  invite: 'https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=68608&integration_type=0&scope=bot',
+  invite: 'https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot',
   github: 'https://github.com/ShawnEvans77/marnie-bot',
   developers: 'https://discord.com/developers/applications',
   claude: 'https://platform.claude.com',

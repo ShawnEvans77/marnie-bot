@@ -242,3 +242,69 @@ def test_a_failed_catch_up_is_tried_again(stats):
         asyncio.run(stats.refresh(channel))
 
     assert stats.windows[10]["catch_up_from"] == 1
+
+
+def test_filler_words_with_an_apostrophe_are_left_out():
+    assert wcount.tokenize("she's here but it wasn’t him, they won't and we'll see snom") == ["see", "snom"]
+    assert wcount.tokenize("shell smash") == ["shell", "smash"]  # not "she'll"
+
+
+def test_words_the_font_cant_draw_are_left_out(monkeypatch):
+    drawn = []
+    real = wcount.WordCloud.generate_from_frequencies
+
+    def generate(self, words, **options):
+        drawn.append(list(words))
+        return real(self, words, **options)
+
+    monkeypatch.setattr(wcount.WordCloud, "generate_from_frequencies", generate)
+
+    wcount.wordcloud_image(Counter({"ポケモン": 5, "포켓몬": 4, "pokémon": 3, "привет": 2}))
+    assert drawn[0] == ["pokémon", "привет"]
+
+    file = wcount.wordcloud_image(Counter({"ポケモン": 5}))
+    assert Image.open(file.fp).size == Image.open(wcount.blank_image().fp).size
+
+
+def talk(stats, channel_id: int, message_id: int):
+    message = make_message(message_id, "snom")
+    message.channel = SimpleNamespace(id=channel_id, guild=None)
+    asyncio.run(stats.on_message(message))
+
+
+def test_only_the_last_used_windows_are_kept():
+    stats = ChatStats(bot=None, max_windows=2)
+    first, second, third = (FakeChannel(number, [make_message(number, "snom")]) for number in (1, 2, 3))
+
+    asyncio.run(stats.refresh(first))
+    asyncio.run(stats.refresh(second))
+    talk(stats, 1, 10)  # Now the second channel is the quiet one.
+    asyncio.run(stats.refresh(third))
+    assert list(stats.windows) == [1, 3]
+
+    asyncio.run(stats.refresh(first))
+    asyncio.run(stats.refresh(second))
+    assert list(stats.windows) == [1, 2]
+
+
+def test_warming_up_never_pushes_out_another_window():
+    stats = ChatStats(bot=None, max_windows=1)
+    guild = SimpleNamespace(me=object())
+
+    def channel(channel_id):
+        made = FakeChannel(channel_id, [make_message(channel_id, "snom")])
+        made.guild, made.permissions_for = guild, lambda me: SimpleNamespace(read_message_history=True)
+        return made
+
+    async def scenario():
+        stats.schedule_warmup(channel(1))
+        stats.schedule_warmup(channel(2))
+        for _ in range(20): await asyncio.sleep(0)
+        stats.schedule_warmup(channel(3))
+        for _ in range(20): await asyncio.sleep(0)
+        stats.cog_unload()
+
+    asyncio.run(scenario())
+
+    assert list(stats.windows) == [1]
+    assert stats.warm_pending == set()

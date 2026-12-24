@@ -120,9 +120,10 @@ def run(app: Flask):
     serve(app, host="0.0.0.0", port=port)
 
 
-def keep_alive(bot):
-    '''Starts the web server in its own thread. The thread outlives a bot that fails to log in,
-    so the website can say what went wrong.'''
+def keep_alive(bot) -> Thread:
+    '''Starts the web server in its own thread and returns the thread. It ends when the program does,
+    so Marnie.start() waits for it when the bot fails to log in.'''
 
-    t = Thread(target=run, args=(create_app(bot),))
+    t = Thread(target=run, args=(create_app(bot),), daemon=True)
     t.start()
+    return t

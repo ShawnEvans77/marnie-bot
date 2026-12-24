@@ -1,5 +1,5 @@
 from discord.ext import commands
-from ..helpers import display_name, find_member
+from ..helpers import display_name, find_member, send_text
 from ...utils.ranking import top_lines
 from ...utils.text import duration, plural, shorten
 from collections import Counter
@@ -62,7 +62,9 @@ def can_send(channel, guild: discord.Guild) -> bool:
         return False
 
     permissions = channel.permissions_for(guild.me)
-    return permissions.view_channel and (permissions.send_messages or getattr(permissions, "send_messages_in_threads", False))
+    # Each of these is only about its own kind of channel, and Discord can allow one without the other.
+    may_send = permissions.send_messages_in_threads if isinstance(channel, discord.Thread) else permissions.send_messages
+    return permissions.view_channel and may_send
 
 
 async def fetch_fresh_member(guild: discord.Guild, member_id: int) -> discord.Member | None:
@@ -96,18 +98,13 @@ class Moderation(commands.Cog):
             await ctx.send("i can only check who's muted inside a server, silly!")
             return
 
-        answer = ""
+        # Discord tells Marnie about every mute as it happens, so there is no need to ask about each person.
+        lines = [
+            f"**{display_name(member).lower()}** is muted for {mute_duration(member.timed_out_until)}"
+            for member in ctx.guild.members if is_timed_out(member)
+        ]
 
-        for member in ctx.guild.members:
-            if member.is_timed_out():
-                present_member = await fetch_fresh_member(ctx.guild, member.id)
-                if present_member is None or not is_timed_out(present_member):
-                    continue
-
-                answer += f"**{display_name(present_member).lower()}** is muted for"
-                answer += f" {mute_duration(present_member.timed_out_until)}\n"
-
-        await ctx.send(answer if len(answer) != 0 else "nobody is muted right now")
+        await send_text(ctx, "\n".join(lines) or "nobody is muted right now")
 
     @commands.command()
     async def mutecount(self, ctx, *, query: str = None):
@@ -176,13 +173,21 @@ class Moderation(commands.Cog):
             return
 
         self.count_mute(after)
-        await self.announce_mute_start(after)
+        # Scheduled first, so the unmute is still announced if this message can't be sent.
         self.schedule_mute_cease(after)
+        await self.announce_mute_start(after)
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        # Leaving and rejoining doesn't end a mute.
+        self.schedule_mute_cease(member)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):
         self.cancel_mute_cease(member)
-        self.last_spoken_channels.pop((member.guild.id, member.id), None)
+        # Someone who is still muted may come back, and their unmute is announced where they last spoke.
+        if not is_timed_out(member):
+            self.last_spoken_channels.pop((member.guild.id, member.id), None)
 
     def remember_last_spoken_channel(self, message):
         '''Stores the last server channel a member spoke in.'''
@@ -219,7 +224,7 @@ class Moderation(commands.Cog):
     def schedule_mute_cease(self, member: discord.Member):
         '''Schedules a mute cease announcement for when the current timeout expires.'''
 
-        if member.timed_out_until is None:
+        if not is_timed_out(member):
             return
 
         self.cancel_mute_cease(member)

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import signal
 from types import SimpleNamespace
 
 import anthropic
@@ -74,3 +75,57 @@ def test_logs_show_her_activity_but_only_problems_from_libraries():
         root.setLevel(before[0])
         src.setLevel(before[1])
         root.handlers[:] = before[2]
+
+
+class FakeServer:
+    '''The web server's thread. It ends after a few waits, so a test doesn't go on forever.'''
+
+    def __init__(self):
+        self.waits = 0
+
+    def is_alive(self):
+        return self.waits < 3
+
+    def join(self, seconds):
+        self.waits += 1
+
+
+@pytest.fixture
+def startable(marnie, monkeypatch):
+    '''A Marnie whose start() reaches neither Discord nor a port. Returns her with her web server.'''
+
+    server = FakeServer()
+    monkeypatch.setattr(marnie_module.web_server, "keep_alive", lambda bot: server)
+    monkeypatch.setattr(marnie_module, "set_up_logs", lambda: None)
+    marnie.token = "fake"
+    before = signal.getsignal(signal.SIGTERM)
+    yield marnie, server
+    signal.signal(signal.SIGTERM, before)
+
+
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT])
+def test_being_told_to_stop_logs_her_out_and_ends_the_program(startable, monkeypatch, stop):
+    marnie, server = startable
+
+    async def start(token, reconnect):
+        signal.raise_signal(stop)
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(marnie.bot, "start", start)
+    marnie.start()
+
+    assert marnie.bot.is_closed()
+    assert server.waits == 0
+
+
+def test_the_web_server_outlives_a_failed_login(startable, monkeypatch, caplog):
+    marnie, server = startable
+
+    async def start(token, reconnect):
+        raise discord.LoginFailure("bad token")
+
+    monkeypatch.setattr(marnie.bot, "start", start)
+    marnie.start()
+
+    assert server.waits == 3
+    assert "bad token" in caplog.text

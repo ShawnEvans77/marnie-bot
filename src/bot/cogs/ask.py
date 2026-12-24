@@ -3,7 +3,7 @@ from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils
 from ...utils.text import duration
-import discord, asyncio, logging, os, sys
+import discord, aiohttp, asyncio, logging, os, sys
 
 log = logging.getLogger(__name__)
 
@@ -326,6 +326,11 @@ class Ask(commands.Cog):
         except discord.Forbidden:
             self.refund(ctx, mode)
             await say(ctx, "sorry, i'm not allowed to read this channel's message history...")
+            return None
+        except (discord.HTTPException, aiohttp.ClientError, OSError):
+            self.refund(ctx, mode)
+            log.exception("%s couldn't read the chat", mode)
+            await say(ctx, "sorry, i couldn't read the chat right now... try again in a bit?")
             return None
 
         history.reverse()

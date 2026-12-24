@@ -62,15 +62,33 @@ const wait = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason) }, { once: true })
   })
 
+/**
+ * Gets some JSON, or null if the server answers with an error. Gives up after `ms`, or when `signal` aborts.
+ * AbortSignal.any would do this too, but Safari only has it since 17.4.
+ */
+async function fetchJson(url: string, ms: number, signal: AbortSignal): Promise<unknown> {
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  const timer = setTimeout(stop, ms)
+  signal.addEventListener('abort', stop)
+
+  try {
+    signal.throwIfAborted()
+    const response = await fetch(url, { signal: controller.signal })
+    return response.ok ? await response.json() : null
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+  }
+}
+
 /** Asks until Marnie answers or `patience` runs out. Resolves to null if she never does. */
 export async function fetchStatus(bot: Bot, signal: AbortSignal, patience = 90_000, pause = 4_000): Promise<Status | null> {
   const deadline = Date.now() + patience
 
   while (Date.now() < deadline) {
     try {
-      const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()))
-      const response = await fetch(`${bot.url}/api/status`, { signal: AbortSignal.any([signal, timeout]) })
-      const body: unknown = response.ok ? await response.json() : null
+      const body = await fetchJson(`${bot.url}/api/status`, Math.max(1, deadline - Date.now()), signal)
       if (isStatus(body)) return body
     } catch {
       signal.throwIfAborted()

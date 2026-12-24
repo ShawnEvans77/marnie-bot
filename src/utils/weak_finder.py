@@ -23,8 +23,8 @@ class Weak:
         args = [Fetcher.sanitize(arg) for arg in args]
 
         if all(arg in tc.all_types for arg in args):
-            return Weak.get_weak(Weak.title_type(*args), *args)
-                
+            return Weak.get_weak_types(*args)
+
         sanitized_pokemon = Fetcher.mon_sanitize(args[0])
 
         if pokemon := Fetcher.special_name(args[0]) or (sanitized_pokemon if sanitized_pokemon in game_lists.pokemon else None):
@@ -43,7 +43,7 @@ class Weak:
         answer += "\n" if len(answer) > 0 else ""
 
         if all(arg in tc.all_types for arg in args):
-            return answer + Weak.get_weak(Weak.title_type(*args), *args)
+            return answer + Weak.get_weak_types(*args)
                 
         return "\n".join(f"i don't think \"{shorten(orig_arg)}\" is a type or a pokemon... check your spelling?" for orig_arg, arg in zip(orig_args, args) if arg not in tc.all_types)
     
@@ -55,6 +55,14 @@ class Weak:
         if not types: return f"sorry, i don't know what type {pokemon} is right now"
 
         return Weak.get_weak(f"{pokemon.title()} - ({Weak.title_type(*types)})", *types)
+
+    @staticmethod
+    def get_weak_types(*types: str) -> str:
+        '''Lists the weaknesses, resistances, and immunities of one or two types. The same type twice counts once.'''
+
+        types = tuple(dict.fromkeys(types))
+
+        return Weak.get_weak(Weak.title_type(*types), *types)
 
     @staticmethod
     def get_weak(title: str, *types: str) -> str:

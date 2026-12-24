@@ -7,13 +7,16 @@ from ..constants.output import wordcloud as wc, command, limits
 from .ranking import top_lines
 from .text import plural
 from collections import Counter, deque
+from functools import cache
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageFont
 from wordcloud import WordCloud, STOPWORDS as LIBRARY_STOPWORDS
+from wordcloud.wordcloud import FONT_PATH
 import discord, random, re
 
 MESSAGE_LIMIT = limits.chat_messages
-STOPWORDS = LIBRARY_STOPWORDS | wc.extra_stopwords
+# Words are counted without their apostrophes, so they are taken out here too.
+STOPWORDS = ({word.replace("'", "") for word in LIBRARY_STOPWORDS} - wc.real_words) | wc.extra_stopwords
 TOKEN_PATTERN = re.compile(r"[^\W\d_][^\W_]*(?:['\-][^\W_]+)*")
 BACKGROUND = "#1f1f28"
 PALETTE = ("#ff76aa", "#ff9bc4", "#ffc2dd", "#f7f7fb", "#d7d9e4", "#c3a6ff")
@@ -226,12 +229,32 @@ def blank_image() -> discord.File:
     return png_file(Image.new("RGB", (1200, 700), BACKGROUND))
 
 
+@cache
+def font() -> ImageFont.FreeTypeFont:
+    '''The font word clouds are drawn with, only used here to see which letters it has.'''
+
+    return ImageFont.truetype(FONT_PATH, 20)
+
+
+@cache
+def can_draw(letter: str) -> bool:
+    '''Returns whether the word cloud font has a letter. Letters it doesn't have, like Japanese ones,
+    are all drawn as the same empty box, which is also what U+FFFF looks like.'''
+
+    return bytes(font().getmask(letter)) != bytes(font().getmask("\uffff"))
+
+
 def wordcloud_image(frequencies: Counter) -> discord.File:
     '''Builds the word cloud picture. CPU-heavy, so callers should run it in a worker thread.
+    Words the font can't draw are left out.
 
     Layout is computed at half size and drawn at scale=2, which is much faster than laying
     out at full size. The output is still 1800x1100; margin and min font size are halved
     because the scale multiplies them back up.'''
+
+    frequencies = {word: count for word, count in frequencies.items() if all(map(can_draw, word))}
+    if not frequencies:
+        return blank_image()
 
     cloud = WordCloud(
         width=900,

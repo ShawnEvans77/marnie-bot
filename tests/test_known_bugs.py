@@ -55,3 +55,36 @@ def test_display_name_prefers_server_nickname():
 
     assert display_name(member) == "snommy"
     assert display_name(user) == "Snom Fan"
+
+
+def test_pick_ignores_blank_options(marnie):
+    for query in ("socks,", ",socks", " , ,socks, "):
+        ctx = FakeCtx()
+        asyncio.run(marnie.bot.get_command("pick")(ctx, query=query))
+        assert ctx.sent == ["i randomly selected: socks"]
+
+
+def test_pick_with_only_commas_explains_itself(marnie):
+    ctx = FakeCtx()
+
+    asyncio.run(marnie.bot.get_command("pick")(ctx, query=" , ,"))
+
+    assert "from **no options**" in ctx.sent[0]
+
+
+def test_id_in_dms_only_finds_people_from_shared_servers(marnie, monkeypatch):
+    from types import SimpleNamespace
+
+    def person(user_id, name): return SimpleNamespace(id=user_id, name=name, global_name=name.title())
+
+    ash, gary, riley = person(1, "ash"), person(2, "gary"), person(3, "riley")
+    ash.mutual_guilds = [SimpleNamespace(members=[ash, gary])]
+    monkeypatch.setattr(type(marnie.bot), "users", [ash, gary, riley])
+
+    def ask(query):
+        ctx = FakeCtx(author=ash)
+        asyncio.run(marnie.bot.get_command("id")(ctx, query=query))
+        return ctx.sent[0]
+
+    assert ask("gary") == "**Gary**'s discord id is ``2``."
+    for query in ("riley", "ril", "<@3>"): assert ask(query).startswith("i couldn't find anybody")

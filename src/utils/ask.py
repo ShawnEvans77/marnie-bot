@@ -4,7 +4,8 @@ import datetime, math, re, time
 
 DISCORD_MESSAGE_LIMIT = 2000
 
-CODE_SPAN = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
+# Code and links, which stop working if their capital letters are changed.
+KEEPS_CAPITALS = re.compile(r"(```.*?```|`[^`\n]*`|https?://\S+)", re.DOTALL)
 
 
 class UsageLimits:
@@ -89,9 +90,9 @@ class UsageLimits:
 
 
 def lowercase_outside_code(text: str) -> str:
-    '''Lowercases text, but leaves `inline code` and ```code blocks``` alone.'''
+    '''Lowercases text, but leaves `inline code`, ```code blocks```, and links alone.'''
 
-    parts = CODE_SPAN.split(text)
+    parts = KEEPS_CAPITALS.split(text)
     return "".join(part if index % 2 else part.lower() for index, part in enumerate(parts))
 
 
