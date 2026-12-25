@@ -293,10 +293,32 @@ def test_unmuting_early_cancels_the_timed_announcement(frozen_now, unmuting):
     assert cog.mute_cease_tasks == {}
 
 
+def test_someone_unmuted_while_she_was_disconnected_is_announced_when_she_reconnects(frozen_now, unmuting):
+    cog, announced, slept = unmuting
+    member, unmuted = muted_member(days=7)
+    cog.bot = SimpleNamespace(guilds=[member.guild])
+
+    async def scenario():
+        cog.schedule_mute_cease(member)
+        old_task = cog.mute_cease_tasks[(7, 42)]
+        member.timed_out_until = None
+        await cog.on_ready()
+        await asyncio.gather(old_task, *cog.mute_cease_tasks.values(), return_exceptions=True)
+        assert old_task.cancelled()
+
+    asyncio.run(scenario())
+
+    assert slept == [0]
+    assert announced == [unmuted]
+    assert cog.mute_cease_tasks == {}
+
+
 def test_people_already_muted_at_startup_get_an_unmute_announcement(frozen_now, unmuting):
     cog, announced, slept = unmuting
     member, unmuted = muted_member(hours=1)
-    member.guild.members.append(FakeMember())  # Not muted.
+    not_muted = FakeMember()
+    not_muted.id, not_muted.guild = 43, member.guild
+    member.guild.members.append(not_muted)
     cog.bot = SimpleNamespace(guilds=[member.guild])
 
     async def scenario():

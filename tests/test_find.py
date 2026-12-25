@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+import requests
 
 from src.constants.api import language
 from src.utils import lookups
@@ -101,3 +102,25 @@ def test_languages_without_effect_text_use_the_games_text(monkeypatch):
     assert Fetcher.get_effect(data) == "Restores HP."
     monkeypatch.setattr(language, "curr_lang", "es")
     assert Fetcher.get_effect(data) == "Restaura PS."
+
+
+def test_a_shared_name_survives_one_failed_lookup(monkeypatch):
+    def get(url):
+        if broken in url: raise requests.Timeout()
+        return FakeResponse(MOVE | text("does something."))
+
+    monkeypatch.setattr(Fetcher, "get", staticmethod(get))
+
+    broken = "/move/"
+    assert found("metronome") == [("item", "metronome")]
+
+    broken = "pokeapi"
+    with pytest.raises(requests.Timeout): f.find("metronome")
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("nihil light", ("move", "nihil-light")),
+    ("special order", ("ability", "special-order")),
+])
+def test_the_newest_names_are_known(pokeapi, query, expected):
+    assert found(query) == [expected]

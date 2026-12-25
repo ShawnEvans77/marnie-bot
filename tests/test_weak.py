@@ -1,9 +1,11 @@
+import asyncio
 import json
 
 import pytest
 from src.utils.fetcher import Fetcher
 from src.utils import game_lists, lookups
 from src.constants.types import type_chart
+from .fakes import FakeCtx
 
 w = lookups.weaker
 
@@ -75,3 +77,20 @@ def test_type_chart_and_type_csv_have_the_same_types():
 def test_the_same_type_twice_counts_once():
     assert w.weak("fire", "fire") == w.weak("fire") == w.weak("Fire", " fire")
     assert w.weak("fyre", "fire").endswith(w.weak("fire"))
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("fire,", ("fire",)), ("/fire", ("fire",)), ("fire, water, ", ("fire", "water")),
+])
+def test_extra_commas_and_slashes_are_ignored(marnie, query, expected):
+    ctx = FakeCtx()
+    asyncio.run(marnie.bot.get_command("weak")(ctx, query=query))
+
+    assert ctx.sent == [w.weak(*expected)]
+
+
+def test_only_commas_is_nothing(marnie):
+    ctx = FakeCtx()
+    asyncio.run(marnie.bot.get_command("weak")(ctx, query=" , "))
+
+    assert "on **nothing**" in ctx.sent[0]

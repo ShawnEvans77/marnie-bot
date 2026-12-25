@@ -97,23 +97,36 @@ def lowercase_outside_code(text: str) -> str:
 
 
 def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
-    '''Splits text into pieces that fit in Discord messages, at paragraph, line, or word breaks when it can.'''
+    '''Splits text into pieces that fit in Discord messages, at paragraph, line, or word breaks when it can.
+    A code block that gets split is closed at the end of one piece and opened again in the next.'''
 
     pieces = []
     text = text.strip()
+    closing = "\n```"
 
     while len(text) > limit:
-        window = text[:limit]
+        room = limit - len(closing) if "```" in text else limit
+        window = text[:room]
 
         for separator in ("\n\n", "\n", " "):
             cut = window.rfind(separator)
-            if cut >= limit // 2:
+            if cut >= room // 2:
                 break
         else:
-            cut = limit
+            cut = room
 
-        pieces.append(text[:cut].rstrip())
-        text = text[cut:].lstrip()
+        piece, text = text[:cut].rstrip(), text[cut:]
+
+        if piece.count("```") % 2 == 0:
+            text = text.lstrip()
+        else:
+            # Only the line break is dropped, because spaces at the start of a line of code matter.
+            text = text.lstrip("\n")
+            language = re.match(r"\w{0,20}(?=\n)|", piece.rpartition("```")[2]).group()
+            piece += closing
+            text = text[3:].lstrip() if text.startswith("```") else f"```{language}\n{text}"
+
+        pieces.append(piece)
 
     if text:
         pieces.append(text)

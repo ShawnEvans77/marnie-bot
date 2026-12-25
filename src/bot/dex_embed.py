@@ -101,7 +101,7 @@ def pokemon_embed(entry: dex.DexEntry) -> discord.Embed:
 
     # The picture goes in the thumbnail, not set_image: Discord shrinks an embed to the width of
     # its big image (300px for square art), which squeezes the fields until their names wrap.
-    if picture := dex.art_url(data) or dex.sprite_url(data):
+    if picture := dex.picture_url(data):
         embed.set_thumbnail(url=picture)
 
     return embed

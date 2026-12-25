@@ -15,13 +15,13 @@ Left out on purpose: mods and past gens (mod=, maxgen, /ms1 to /ms8), and Max Mo
 only lists for Gen 8. Marnie's own nicknames for Pokemon work too.
 '''
 
-import json, math, os, re
+import math, re
 from dataclasses import dataclass, field
 from functools import cache
-from ..constants.files import filenames, folders
+from ..constants.files import filenames
 from . import learn
 from .dexsearch import GEN, MAX_ALTERNATIVES, MAX_QUERY_LENGTH, SearchError, is_integer, js_parse_float, js_parse_int, js_same
-from .learn import HM_GEN4, source_gen, to_id
+from .learn import HM_GEN4, load_json, source_gen, to_id
 
 CATEGORIES = ('physical', 'special', 'status')
 CONTEST_TYPES = ('beautiful', 'clever', 'cool', 'cute', 'tough')
@@ -78,9 +78,7 @@ def unsupported(term: str) -> SearchError:
 def moves() -> dict:
     '''Loads the moves the first time they are needed, so starting Marnie stays quick.'''
 
-    with open(os.path.join(folders.asset, folders.json, filenames.movesearch_json), encoding="utf-8") as file:
-        store = json.load(file)
-
+    store = load_json(filenames.movesearch_json)
     for move_id, move in store.items(): move["id"] = move_id
     return store
 

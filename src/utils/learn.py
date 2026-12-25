@@ -60,18 +60,21 @@ def source_gen(source: str) -> int:
     return int(source[0])
 
 
+def load_json(filename: str) -> dict:
+    '''Loads one of the files in assets/json.'''
+
+    with open(os.path.join(folders.asset, folders.json, filename), encoding="utf-8") as file:
+        return json.load(file)
+
+
 class Data:
     '''Showdown's species, moves, learnsets, and aliases, loaded from assets/json.'''
 
     def __init__(self):
-        def load(filename):
-            with open(os.path.join(folders.asset, folders.json, filename), encoding="utf-8") as file:
-                return json.load(file)
-
-        self.learnsets = load(filenames.learnsets_json)
-        self.species = load(filenames.species_json)
-        self.moves = load(filenames.learn_moves_json)
-        aliases = load(filenames.aliases_json)
+        self.learnsets = load_json(filenames.learnsets_json)
+        self.species = load_json(filenames.species_json)
+        self.moves = load_json(filenames.learn_moves_json)
+        aliases = load_json(filenames.aliases_json)
         self.species_aliases, self.move_aliases = aliases["species"], aliases["moves"]
 
         for species_id, species in self.species.items(): species["id"] = species_id

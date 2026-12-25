@@ -80,7 +80,7 @@ class Pokedex(commands.Cog):
         '''Draws two Pokemon side by side. Returns None if either has no picture or it can't be
         downloaded, since !compare is still useful without it.'''
 
-        urls = [dex.art_url(entry.data) or dex.sprite_url(entry.data) for entry in entries]
+        urls = [dex.picture_url(entry.data) for entry in entries]
         if not all(urls): return None
 
         try:
@@ -121,9 +121,11 @@ class Pokedex(commands.Cog):
 
     @commands.command()
     async def weak(self, ctx, *, query: str = None):
-        if query is not None:
-            split_char = ',' if ',' in query else '/'
-            await ctx.send(await lookup(lookups.weaker.weak, *query.split(split_char)))
+        split_char = ',' if ',' in (query or "") else '/'
+        names = [name for name in (query or "").split(split_char) if name.strip()]
+
+        if names:
+            await ctx.send(await lookup(lookups.weaker.weak, *names))
         else:
             await ctx.send("how can i do ``!weak`` on **nothing**?\n\nyou have to send a type or a pokemon to ``!weak``, silly!\n\nremember, if you wanna use the ``!weak`` command, you type ``!weak`` then a type combo or a pokemon. for instance, you could type ``!weak morpeko``, or you could type ``!weak fire/flying``.")
 

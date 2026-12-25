@@ -3,7 +3,7 @@
 from ..constants.api import urls
 from ..constants.output import aliases, command
 from . import game_lists
-from .dex import art_url, sprite_url
+from .dex import picture_url
 from .fetcher import Fetcher
 from functools import cache
 from io import BytesIO
@@ -72,12 +72,6 @@ def guess_matches(guess: str, wtp_round: dict) -> bool:
         return False
 
     return any(fuzz.ratio(key, answer) >= FUZZY_THRESHOLD for answer in answers)
-
-
-def image_url(data: dict) -> str | None:
-    '''Picks the picture for a round from a PokeAPI Pokemon response: official artwork, else the sprite.'''
-
-    return art_url(data) or sprite_url(data)
 
 
 def images(image_bytes: bytes) -> tuple[bytes, bytes]:
@@ -149,7 +143,7 @@ async def fetch_round() -> dict | None:
                         continue
                     data = await response.json()
 
-                url = image_url(data)
+                url = picture_url(data)
                 if not url:
                     continue
 

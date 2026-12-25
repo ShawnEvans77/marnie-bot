@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts import build_learnsets
-from src.bot import ds_embed, ms_embed
+from src.bot import ms_embed
 from src.constants.output import dex as d
 from src.utils import learn, movesearch as ms
 from src.utils.dexsearch import SearchError

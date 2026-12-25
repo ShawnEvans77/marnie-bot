@@ -108,13 +108,13 @@ def test_images_reject_unusable_pictures(image_bytes: bytes):
         wtp.images(image_bytes)
 
 
-def test_image_url_prefers_official_artwork():
+def test_picture_url_prefers_official_artwork():
     data = {"sprites": {"front_default": "sprite.png", "other": {"official-artwork": {"front_default": "art.png"}}}}
 
-    assert wtp.image_url(data) == "art.png"
-    assert wtp.image_url({"sprites": {"front_default": "sprite.png", "other": None}}) == "sprite.png"
-    assert wtp.image_url({"sprites": {"front_default": None}}) is None
-    assert wtp.image_url({}) is None
+    assert wtp.picture_url(data) == "art.png"
+    assert wtp.picture_url({"sprites": {"front_default": "sprite.png", "other": None}}) == "sprite.png"
+    assert wtp.picture_url({"sprites": {"front_default": None}}) is None
+    assert wtp.picture_url({}) is None
 
 
 # ---------------------------------------------------------------- the command
@@ -265,7 +265,7 @@ def test_pictures_are_drawn_off_the_event_loop(monkeypatch):
         return {"name": species}
 
     monkeypatch.setattr(wtp.aiohttp, "ClientSession", FakeSession)
-    monkeypatch.setattr(wtp, "image_url", lambda data: "https://example.com/snom.png")
+    monkeypatch.setattr(wtp, "picture_url", lambda data: "https://example.com/snom.png")
     monkeypatch.setattr(wtp, "build_round", build_round)
 
     assert asyncio.run(wtp.fetch_round()) == {"name": "snom"}

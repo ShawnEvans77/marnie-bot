@@ -163,6 +163,12 @@ def sprite_url(data: dict) -> str | None:
     return url if isinstance(url, str) and url else None
 
 
+def picture_url(data: dict) -> str | None:
+    '''Returns the URL of a Pokemon's best picture: official artwork, else the sprite.'''
+
+    return art_url(data) or sprite_url(data)
+
+
 def height(data: dict) -> str | None:
     '''Returns a Pokemon's height in metres. PokeAPI stores it in tenths of a metre.'''
 

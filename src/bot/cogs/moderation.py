@@ -226,16 +226,25 @@ class Moderation(commands.Cog):
         if not is_timed_out(member):
             return
 
+        self.start_mute_cease(member, member.timed_out_until)
+
+    def start_mute_cease(self, member: discord.Member, ends_at: datetime.datetime):
+        '''Starts the task that announces a mute cease at a given time, in place of the member's old one.'''
+
         self.cancel_mute_cease(member)
-        task = asyncio.create_task(self.announce_mute_cease_after_timeout(member.guild, member.id, member.timed_out_until))
+        task = asyncio.create_task(self.announce_mute_cease_after_timeout(member.guild, member.id, ends_at))
         self.mute_cease_tasks[self.mute_task_key(member)] = task
 
     def schedule_existing_mute_ceases(self):
-        '''Schedules mute cease announcements for timed-out members already in cache.'''
+        '''Schedules mute cease announcements for timed-out members already in cache. Someone who was
+        unmuted early while Marnie was disconnected gets theirs now, not when the mute would have ended.'''
 
         for guild in self.bot.guilds:
             for member in guild.members:
-                self.schedule_mute_cease(member)
+                if is_timed_out(member):
+                    self.schedule_mute_cease(member)
+                elif self.mute_task_key(member) in self.mute_cease_tasks:
+                    self.start_mute_cease(member, datetime.datetime.now(datetime.UTC))
 
     async def announce_mute_cease_after_timeout(self, guild: discord.Guild, member_id: int, timed_out_until: datetime.datetime):
         '''Sleeps until a timeout expires, then announces if the member is no longer muted.'''

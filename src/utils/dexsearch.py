@@ -15,12 +15,12 @@ mega, gmax, fully evolved, regional formes, monotype, and sorting (asc/desc), pl
 "dtier" stat sorts. Like /ds in a room with no format, it searches Gen 9.
 '''
 
-import json, math, os, re, unicodedata
+import math, re, unicodedata
 from dataclasses import dataclass, field
 from functools import cache
-from ..constants.files import filenames, folders
+from ..constants.files import filenames
 from . import learn
-from .learn import to_id
+from .learn import load_json, to_id
 
 GEN = 9
 MAX_QUERY_LENGTH = 300
@@ -163,14 +163,10 @@ class Data:
     Moves, aliases, and learnsets come from !learn's data.'''
 
     def __init__(self):
-        def load(filename):
-            with open(os.path.join(folders.asset, folders.json, filename), encoding="utf-8") as file:
-                return json.load(file)
-
-        self.pokemon = load(filenames.dexsearch_json)
-        self.abilities = load(filenames.abilities_json)
-        self.ability_aliases = load(filenames.aliases_json)["abilities"]
-        self.typechart = load(filenames.typechart_json)
+        self.pokemon = load_json(filenames.dexsearch_json)
+        self.abilities = load_json(filenames.abilities_json)
+        self.ability_aliases = load_json(filenames.aliases_json)["abilities"]
+        self.typechart = load_json(filenames.typechart_json)
         self.types = {name.lower(): name for name in self.typechart}
 
         for species_id, mon in self.pokemon.items(): mon["id"] = species_id

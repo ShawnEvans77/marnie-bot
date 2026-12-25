@@ -135,7 +135,11 @@ class Fetcher:
 
         for kind in self.kinds:
             if name := next((name for name in spellings(kind) if name in kind.names), None):
-                exact.append(request(kind, name))
+                try:
+                    exact.append(request(kind, name))
+                except requests.RequestException:
+                    # The other things with this name are extras, so losing one doesn't lose the answer.
+                    if not exact: raise
 
         # Celebrate is a move, and also an ability from a spin-off that PokeAPI says nothing about.
         # Extra matches like that ability are left out.

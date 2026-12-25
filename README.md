@@ -352,7 +352,7 @@ To make Render use the health check too, open the service's Settings and set Hea
 
 Live Pokemon data comes from [PokeAPI](https://pokeapi.co). !dt, !dex, !compare, !weak, !wtp, and the picture commands use it. She doesn't save its answers, so they're always up to date.
 
-The names she recognizes are in [assets/csv/](assets/csv), which has about 1,350 Pokemon, 936 moves, 2,222 items, and 373 abilities. She checks what you typed against those lists, and fixes typos with them, before she asks PokeAPI for anything.
+The names she recognizes are in [assets/csv/](assets/csv), which has about 1,350 Pokemon, 937 moves, 2,222 items, and 374 abilities. She checks what you typed against those lists, and fixes typos with them, before she asks PokeAPI for anything.
 
 !learn, !ds, and !ms use [Pokemon Showdown's](https://github.com/smogon/pokemon-showdown) data instead. It's saved in [assets/json/](assets/json), so those commands work without the internet. To download the newest version from Showdown's GitHub, do:
 

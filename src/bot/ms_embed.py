@@ -6,7 +6,7 @@ type, power, accuracy, and PP.'''
 from ..constants.output import dex as d
 from ..utils.dex import clip
 from ..utils.movesearch import Result
-from .ds_embed import HINT_DM, HINT_SERVER, MAX_SHOWN, SHORT_LENGTH, pages, title
+from .ds_embed import HINT_DM, HINT_SERVER, MAX_SHOWN, SHORT_LENGTH, page_embeds, pages, short_list, title
 import discord
 
 NO_RESULTS = "No moves found."
@@ -73,14 +73,8 @@ def build_embeds(query: str, result: Result, full: bool, in_dm: bool) -> list[di
         descriptions = pages(names(result), d.description_limit - len(heading(result)))
 
     descriptions[0] = clip(heading(result) + descriptions[0], d.description_limit)
-    embeds = []
 
-    for number, description in enumerate(descriptions, start=1):
-        embed = discord.Embed(title=title(query, len(moves), "ms") if number == 1 else None, description=description, color=color(moves))
-        if len(descriptions) > 1: embed.set_footer(text=f"page {number}/{len(descriptions)}")
-        embeds.append(embed)
-
-    return embeds
+    return page_embeds(title(query, len(moves), "ms"), descriptions, color(moves))
 
 
 def build_text(query: str, result: Result, in_dm: bool) -> str:
@@ -89,7 +83,7 @@ def build_text(query: str, result: Result, in_dm: bool) -> str:
     found = names(result)
 
     if not found: body = NO_RESULTS if result.natdex else f"{NO_RESULTS} {HINT_NATDEX}"
-    elif len(found) > MAX_SHOWN: body = f"{', '.join(found[:SHORT_LENGTH])}, and {len(found) - SHORT_LENGTH} more.\n\n{HINT_DM if in_dm else HINT_SERVER}"
+    elif len(found) > MAX_SHOWN: body = f"{short_list(found)}\n\n{HINT_DM if in_dm else HINT_SERVER}"
     else: body = ", ".join(found)
 
     return f"**{title(query, len(found), 'ms')}**\n{heading(result)}{body}"
