@@ -6,7 +6,17 @@ Marnie is a Discord bot for people who love Pokemon! I called her Marnie because
 
 If you have a Discord Server based around Pokemon Showdown and you want a bot emulating that site's commands, Marnie is the bot for you!
 
+She has 28 commands. She can look up and compare Pokemon, check movesets, search like Showdown's `/dexsearch` and `/movesearch`, play Who's That Pokemon, make word clouds, and answer questions with Claude. She also says so in chat when someone gets muted, and again when they're back.
+
 I try to keep her online as much as I can!
+
+* [Installation](#installation)
+* [Usage](#usage)
+* [Commands](#commands)
+* [REPL](#repl)
+* [Web app](#web-app)
+* [Where her data comes from](#where-her-data-comes-from)
+* [Motivation](#motivation)
 
 ## Installation
 
@@ -18,9 +28,9 @@ I try to keep her online as much as I can!
 
 If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
-<img src="https://i.imgur.com/iTYDXwZ.png"></img>
+<img src="https://i.imgur.com/iTYDXwZ.png" alt="Marnie's Discord profile, with the tag marnie bot#6376">
 
-### Hosting her yourself
+### Running her yourself
 
 If you desire to self-host and customize her to your liking, first get the code:
 
@@ -29,7 +39,7 @@ git clone https://github.com/ShawnEvans77/marnie-bot.git
 cd marnie-bot
 ```
 
-Next, make a bot in the [Discord Developer Portal](https://discord.com/developers/applications) and turn on its Server Members and Message Content intents. Put its token in a file named .env:
+Next, make a bot in the [Discord Developer Portal](https://discord.com/developers/applications) and turn on its Server Members and Message Content intents. To invite your bot, use the link above with your own bot's client id in it. The link asks for the permissions she needs, which are viewing channels, reading message history, sending messages, embedding links, and attaching files. Then put your bot's token in a file named .env:
 
 ```
 DISCORD_ENV=your-discord-bot-token
@@ -44,7 +54,7 @@ docker build -t marnie .
 docker run --env-file .env -p 8080:8080 marnie
 ```
 
-If you would prefer not to use Docker, you may do:
+If you would prefer not to use Docker, you may do this instead. Docker and the tests on GitHub use Python 3.14. `py` is the Windows launcher, so on a Mac or Linux, type `python3` wherever you see `py`.
 
 ```
 pip install -r requirements.txt
@@ -58,7 +68,19 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Some of the tests make real requests to PokeAPI. To skip those, do `python -m pytest -m "not network"`. GitHub runs all of them, plus the website's tests, on every push.
+Some of the tests make real requests to PokeAPI. To skip those, do `python -m pytest -m "not network"`. No test uses your Discord token or calls the Claude API, so running them is free. GitHub runs all of them, plus the website's tests, on every push.
+
+These are all of the settings .env can have:
+
+| Setting | What it does |
+| --- | --- |
+| `DISCORD_ENV` | Your Discord bot's token. This is the only one she needs. |
+| `ANTHROPIC_API_KEY` | Turns on the [AI commands](#ai-answers-ask-explain-comment-settle-review). |
+| `WEB_ORIGINS` | The websites allowed to read her [web API](#web-app), split by commas. |
+
+Marnie has no database. The mute counts, the AI commands' daily limits, and the messages behind !wc and !top are kept in memory, so they start over when she restarts.
+
+You can change the language of her dex entries and of her move, item, and ability descriptions in [src/constants/api/language.py](src/constants/api/language.py). View all supported languages [here](https://pokeapi.co/api/v2/language). Marnie's default language is the Queen's English, and everything else she says stays in it.
 
 ### AI answers (!ask, !explain, !comment, !settle, !review)
 
@@ -68,14 +90,16 @@ These commands use the Claude API. To turn them on, add your Anthropic API key t
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Without a key, Marnie still runs; these commands just say she isn't set up yet. You can get a key at platform.claude.com. Buy prepaid credits and leave auto-reload off, so the most she can ever spend is what you loaded. The model, answer lengths, and spending limits are in src/constants/api/claude.py, and her personality is in src/constants/output/persona.py.
+Without a key, Marnie still runs, and these commands just say she isn't set up yet. You can get a key at platform.claude.com. Buy prepaid credits and leave auto-reload off, so the most she can ever spend is what you loaded. The model, answer lengths, and spending limits are in [src/constants/api/claude.py](src/constants/api/claude.py), and her personality is in [src/constants/output/persona.py](src/constants/output/persona.py).
 
-In a server, all five commands can look up members when an answer depends on who someone is. A lookup sends their usernames, nicknames, ids, join dates, and account creation dates to the Claude API. Every question also sends the name, username, and id of the person asking.
+Here is what gets sent to the Claude API. In a server, all five commands can look up members when an answer depends on who someone is. A lookup sends their usernames, nicknames, ids, join dates, and account creation dates. Every question also sends the name, username, and id of the person asking.
 
-!ask, !explain, and !comment also read up to 20 messages from the hour before, so a follow-up like "what about 32 bit?" makes sense. If you reply to a message, she reads that message and the chat around it instead, so you can reply to one of her old answers to pick it back up. Those messages are sent to the Claude API with the question. If she isn't allowed to read the channel's history, she answers without it.
+!ask, !explain, and !comment also read up to 20 messages from the hour before, so a follow-up like "what about 32 bit?" makes sense. If you reply to a message, she reads that message and the chat around it instead, so you can reply to one of her old answers to pick it back up. Those messages are sent with the question. If she isn't allowed to read the channel's history, she answers without it.
 
-You can change her language by editing language.py. View all supported languages [here](https://pokeapi.co/api/v2/language). Marnie's default language is the Queen's English.
+!settle and !review send up to 100 recent messages from the channel, along with the start of any messages they reply to. If you type any words after either command, the names of up to 100 of the server's members are sent too, so she can tell who you mean.
+
 ## Usage
+
 Commands are typed in this form:
 
 ```
@@ -88,20 +112,36 @@ Where command is the name of the command and query is your query. For example, i
 !weak fire
 ```
 
-Note that not all commands will use a query. Some commands, like muted and randmon, can be invoked by simply typing `!muted` or `!randmon`.
+Note that not all commands will use a query. Some commands, like !muted and !randmon, can be invoked by simply typing `!muted` or `!randmon`.
 
-Marnie implements [fuzzy string matching](https://en.wikipedia.org/wiki/Approximate_string_matching), so she'll still try and parse your typos. 
+Marnie implements [fuzzy string matching](https://en.wikipedia.org/wiki/Approximate_string_matching), so she'll still try and parse your typos. She also knows some nicknames, like "lando-t" and "dnite", and she understands dex numbers. If PokeAPI is down or something breaks, she tells you instead of going quiet.
 
-Here are some examples of what she can output:
+She works in direct messages too, but !muted, !mutecount, !topmute, !settle, and !review only work in a server.
 
-<img src="https://i.imgur.com/jT8NyIg.png"></img>
-<img src="https://i.imgur.com/om3QHvX.png"></img>
-<img src="https://i.imgur.com/gLRHjVb.png">
-<img src="https://i.imgur.com/Zgz91u3.png">
+Here are some examples of what she can output. In !weak, a type in bold counts double, so Abomasnow takes 4x damage from Fire:
+
+<img src="https://i.imgur.com/jT8NyIg.png" alt="Marnie's reply to !weak abomasnow, listing its weaknesses, resistances, and immunities">
+<img src="https://i.imgur.com/om3QHvX.png" alt="Marnie's reply to !dt morpeko, listing its dex number, type, weight, stats, and ability">
+<img src="https://i.imgur.com/gLRHjVb.png" alt="Marnie's reply to !shiny raichu alola, a picture of shiny Alolan Raichu">
+<img src="https://i.imgur.com/Zgz91u3.png" alt="Marnie correcting !dt sliiimethrower to Flamethrower and showing the move">
 
 For more detail than !dt, there's !dex:
 
 <img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="100%">
+
+!compare puts two Pokemon side by side. This is the picture and the stat table she makes for `!compare garchomp, dragonite`:
+
+<img src="docs/compare.webp" alt="Garchomp and Dragonite side by side, each on its own shade of purple" width="100%">
+
+```
+108 ░█████ < HP    ████░░  91
+130 ██████   ATK > ██████ 134
+ 95 ░░████   DEF   ████░░  95
+ 80 ░░████   SPA > ████░░ 100
+ 85 ░░████   SPD > ████░░ 100
+102 ░█████ < SPE   ████░░  80
+       600   BST   600
+```
 
 You can ask her anything with !ask, or get a longer answer with !explain:
 
@@ -112,39 +152,51 @@ And !wtp starts a round of Who's That Pokemon. She shows the picture on the left
 <img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="100%">
 
 ## Commands
-All of her commands are as follows:
 
-* !**help** - Shows all of these in Discord, with buttons to flip between pages.
+All of her commands are as follows, in the same order as !help:
+
+### Pokemon
+
 * !**dt** {query} - Returns information on a Pokemon, Pokemon ability, Pokemon item, or Pokemon move. Pokemon can be queried by their name or dex number.
 * !**dex** {query} - A more in-depth !dt, sent as an embed. For a Pokemon it shows the official artwork, dex entry, types, height, weight, abilities, base stats drawn as bars, weaknesses, resistances, immunities, egg groups, gender ratio, catch rate, and evolution line. It also works on abilities, items, and moves. Queries work exactly like !dt: names, dex numbers, aliases, and typos are all understood.
 * !**compare** {pokemon}, {pokemon} - Puts two Pokemon side by side in one embed: a picture of both, their types, abilities, height, weight, and weaknesses, which one is faster, and their base stats as bars with an arrow pointing at the higher one. Split them with a comma, a slash, "vs", or "and", like !compare garchomp, dragonite. Names, dex numbers, aliases, and typos are understood like in !dt.
-* !**weak** {type} - Lists weaknesses, resistances, and immunities of a given type. You can query a dual type by sending two types separated by slashes or commas to the command. For example, !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number.
-* !**weak** {pokemon} - Lists weaknesses, resistances, and immunities of a given Pokemon.
+* !**weak** {type or pokemon} - Lists the weaknesses, resistances, and immunities of a type or a Pokemon. For a dual type, split the two types with a slash or a comma, like !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number. It takes one Pokemon at a time.
 * !**learn** {gen}, {pokemon}, {moves...} - Says whether a Pokemon can learn the given moves, and how, just like Pokemon Showdown's /learn. It reads Showdown's own learnsets, so it knows events, egg moves, Dream World moves, HM transfer limits, and moves only a pre-evolution learns. The gen is optional and defaults to Gen 9; Gens 3 to 9 are supported, along with "min source gen N". For example, !learn pikachu, surf or !learn gen4, pikachu, surf, volt tackle.
 * !**ds** {terms...} - Searches for Pokemon that fit every comma-separated term, just like Pokemon Showdown's /dexsearch, and sends the results as an embed. It reads Showdown's own Gen 9 data, so results match Showdown's. Terms can be a type, tier (singles, doubles, or a range like tier >= uu), color, move, ability, gen, resists, weak, recovery, zrecovery, priority, stat (like spe > 100 or atk = spa), weight, height, egg group, pivot, or restricted. Put ! in front of a term to exclude it, and split up to 3 alternatives with |. For example, !ds fire, ou or !ds water, spe > 100 or !ds !fire, roost | recover. Lists of more than 30 Pokemon are cut short to the first 10, like on Showdown. Add all to get every result: in a server Marnie sends the full list to your DMs, and in her DMs she sends it right there.
 * !**ms** {terms...} - Searches for moves that fit every comma-separated term, just like Pokemon Showdown's /movesearch. It reads Showdown's own Gen 9 data. Terms can be a type, category, gen, flag (like sound, contact, punch, or highcrit), status (like burn or flinch), boosts or lowers and a stat (like boosts atk), targets and a target (like targets user), a range of bp, accuracy, pp, or priority (like bp > 100), priority, recovery, recoil, pivot, contest type, or a Pokemon, which means the moves it can learn. ! and | work like in !ds. For example, !ms fire, bp > 100 or !ms garchomp, physical, bp desc. Add asc or desc after bp, accuracy, pp, or priority to sort by it, natdex to include moves that aren't in Gen 9, and all to get every result, like !ds.
-* !**pick** {options...} - Selects a random option given a list of options.
-* !**randmon** - Returns the information of a random Pokemon.
-* !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username, nickname, or ping.
+* !**randmon** - Returns the information of a random Pokemon, like !dt does.
+* !**sprite** {pokemon} - Returns a Pokemon's sprite. Like !dt, you can query Pokemon by their name or dex number.
+* !**shiny** {pokemon} - Returns a Pokemon's shiny sprite. Like !dt, you can query Pokemon by their name or dex number.
+* !**art** {pokemon} - Returns a Pokemon's official artwork. Like !dt, you can query Pokemon by their name or dex number.
+* !**randsprite** - Returns a random Pokemon's sprite.
+* !**randart** - Returns a random Pokemon's official artwork.
+
+### Fun and server
+
+* !**wtp** - Starts a round of Who's That Pokemon! Shows a silhouette, and the first person to type the Pokemon's name within 30 seconds wins. Forms don't matter, so "landorus" is right for Landorus-Therian, and small typos are forgiven.
+* !**pick** {options...} - Selects a random option from a list. Split the options with commas, like !pick socks, shoes.
 * !**wc** {user} - Sends a word cloud image from up to 10000 recent channel messages. Add a username, nickname, or ping, and it filters to that person's words inside the same 10000-message window.
-* !**muted** - Lists all timed out server members and the amount of time they are timed out for.
+* !**top** - Lists the top 3 chatters in this channel, counted from up to 10000 recent messages. Bots, commands, and people who left the server are not counted.
+* !**muted** - Lists all timed-out server members and the amount of time they are timed out for.
 * !**mutecount** {user} - Says how many times a member was muted since Marnie last started. With no query, it counts your own mutes. With a query, it looks up a username, nickname, or ping.
 * !**topmute** - Lists the top 3 most muted members since Marnie last started. People who left the server are not counted.
 * !**uptime** - Says how long Marnie has been online, and when she was last turned on.
-* !**sprite** {pokemon} - Returns a Pokemon's sprite. Like !dt, you can query Pokemon by their name or dex number.
-* !**shiny** {pokemon} - Returns a Pokemon's shiny sprite. Like !dt, you can query Pokemon by their name or dex number.
-* !**randsprite** - Returns a random Pokemon's sprite.
-* !**art** {pokemon} - Returns a Pokemon's official artwork. Like !dt, you can query Pokemon by their name or dex number.
-* !**randart** - Returns a random Pokemon's official artwork.
-* !**wtp** - Starts a round of Who's That Pokemon! Shows a silhouette, and the first person to type the Pokemon's name within 30 seconds wins. Forms don't matter, so "landorus" is right for Landorus-Therian, and small typos are forgiven.
-* !**ask** {question} - Answers a question in Marnie's voice, as briefly as the question allows: a few words for a simple fact, and at most about 6 sentences for a broad question. Use !explain for more detail. She reads the last few messages too, so you can ask a follow-up, or reply to a message to ask about it. Each person gets 20 questions a day, with no wait between them. After any of the other AI commands, a person has to wait 1 minute before using another one, but !ask still works. The whole bot answers at most 100 a day.
-* !**explain** {question} - Like !ask, but answers in more detail, about 8 sentences. This is the one to use for "tell me everything about X" questions. Each person gets 3 a day, and they count toward !ask's 20.
-* !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 1 to 3 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message, and the chat around it, to the Claude API.
-* !**settle** {argument} - Reads up to 100 recent messages in the channel and decides who is more right, and why, in about 3 sentences. Ask for a shorter answer, like "in 1 sentence", and she sticks to it (this works for every AI command). You can describe the argument, like "!settle ash says gary cheated, is he right?" or "!settle am i right or was ash right?", and she works out who you mean. You can also just name or tag two people, or one to settle it between you and them. With nothing after it, she finds the argument herself. Each person gets 3 a day, and the whole bot settles at most 20 a day. Note that it sends those messages, the start of any messages they reply to, and the names of the server's members if you type any words after the command, to the Claude API to be judged.
-* !**review** {focus} - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 3 sentences, with a score out of 10. Add a question or a person, like "!review who was the funniest?", and she answers just that in a sentence or two. Each person gets 3 a day, and the whole bot reviews at most 10 a day. Note that it sends those messages, the start of any messages they reply to, and the names of the server's members if you add a focus, to the Claude API.
-* !**top** - Lists the top 3 chatters in this channel, counted from up to 10000 recent messages. Bots, commands, and people who left the server are not counted.
+* !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username, nickname, or ping.
+* !**help** - Shows all of these in Discord, with buttons to flip between pages.
 
-# REPL
+Marnie also announces mutes without being asked. When someone is timed out, she says for how long in the channel they last talked in, or in #general if she doesn't know it or can't post there. She posts again when the timeout ends.
+
+### Ask Marnie
+
+These use the Claude API. [AI answers](#ai-answers-ask-explain-comment-settle-review) explains how to turn them on and what they send. The daily limits start over at midnight UTC, and a use is given back if she couldn't answer.
+
+* !**ask** {question} - Answers a question in Marnie's voice, as briefly as the question allows: a few words for a simple fact, and at most about 6 sentences for a broad question. Use !explain for more detail. She reads the last few messages too, so you can ask a follow-up, or reply to a message to ask about it. Each person gets 20 questions a day, with no wait between them. After any of the other AI commands, a person has to wait 1 minute before using another one, but !ask still works. The whole bot answers at most 100 a day, counting !explain and !comment. A question can be up to 1,000 characters long.
+* !**explain** {question} - Like !ask, but answers in more detail, about 8 sentences. This is the one to use for "tell me everything about X" questions. Each person gets 3 a day, and they count toward !ask's 20.
+* !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 1 to 3 sentences. Words after the command are passed along as a question. It shares !ask's limits.
+* !**settle** {argument} - Reads up to 100 recent messages in the channel and decides who is more right, and why, in about 3 sentences. Ask for a shorter answer, like "in 1 sentence", and she sticks to it (this works for every AI command). You can describe the argument, like "!settle ash says gary cheated, is he right?" or "!settle am i right or was ash right?", and she works out who you mean. You can also just name or tag two people, or one to settle it between you and them. With nothing after it, she finds the argument herself. Each person gets 3 a day, and the whole bot settles at most 20 a day.
+* !**review** {focus} - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 3 sentences, with a score out of 10. Add a question or a person, like "!review who was the funniest?", and she answers just that in a sentence or two. Each person gets 3 a day, and the whole bot reviews at most 10 a day.
+
+## REPL
 
 Marnie has a REPL, so you can use her in your terminal without Discord. I use it to try changes and find bugs before they reach the real bot.
 
@@ -193,7 +245,7 @@ You can paste several commands at once, one on each line, and each one is shown 
 
 <img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its sprite drawn in colored blocks, stat bars, and type matchups" width="100%">
 
-`!sprite`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw the picture on its own:
+`!compare` draws both Pokemon under its card. `!sprite`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw the picture on its own:
 
 <img src="docs/repl-sprite.webp" alt="Pikachu's sprite drawn in the terminal with colored blocks" width="100%">
 
@@ -246,18 +298,18 @@ Past commands, including questions, are saved in a file named .marnie_repl_histo
 
 ## Web app
 
-Marnie has a [website](https://marnie-bot.onrender.com): a home page with her invite link and commands, and a live dashboard that shows whether she's online. It has two parts:
+Marnie has a [website](https://marnie-bot.onrender.com). It's one page with her invite link, her live status, a demo you can click through, her command list, and the steps to host her. It has two parts:
 
-* **A Flask API** in [src/servers/web_server.py](src/servers/web_server.py). It runs in its own thread inside the bot's process and only reads what the bot already has in memory. It never calls Discord, and it returns totals, never the names of servers or people.
-* **A React site** in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep.
+* A Flask API in [src/servers/web_server.py](src/servers/web_server.py). It runs in its own thread inside the bot's process and only reads what the bot already has in memory. It never calls Discord, and it returns totals, never the names of servers or people. It listens on port 8080.
+* A React site in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep. It checks on her every 20 seconds while its tab is open.
 
 | Route | What it returns |
 | --- | --- |
 | `/health` | 200 when the bot is connected to Discord, 503 when she isn't. |
-| `/api/status` | Her state, ping, uptime, version, and server, member and command totals. |
+| `/api/status` | Her state, name, avatar, ping, uptime, version, and server, member and command totals. |
 | `/api/commands` | Her command list, read from the same text as `!help`. |
 
-Her state is `online`, `starting`, or `unreachable`. Unreachable means the server is running, but Discord won't let it log in or stay connected.
+You can see them at http://localhost:8080 while she's running. Her state is `online`, `starting`, or `unreachable`. Unreachable means the server is running, but Discord won't let it log in or stay connected.
 
 ### Running the site locally
 
@@ -276,13 +328,31 @@ The site keeps its own copy of the command list, so it can show commands while M
 py -m scripts.build_web_data
 ```
 
-### Hosting it
+The same script saves her replies for the demo, so it needs internet. Run it again if the replies of !dt, !weak, or !shiny change.
 
-1. **The site, as a Static Site on Render (free).** Pick this repository, set the Root Directory to `web`, the Build Command to `npm ci && npm run build`, and the Publish Directory to `dist`. Then add `VITE_BOT_APIS`, the bot the site watches, written as `name=url`. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com`. If you list several, split by commas, only the first is used. It is read when the site is built, so redeploy after changing it.
-2. **The bot, as a Web Service on Render.** Add `WEB_ORIGINS` with the site's address, like `https://marnie-bot.onrender.com`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
-3. **An uptime monitor, like UptimeRobot.** Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
+### Hosting them on Render
+
+1. The site is a Static Site, which is free. Pick this repository, set the Root Directory to `web`, the Build Command to `npm ci && npm run build`, and the Publish Directory to `dist`. Then add `VITE_BOT_APIS`, the bot the site watches, written as `name=url`. For example, `marnie-bot-3=https://marnie-bot-3.onrender.com`. If you list several, split by commas, only the first is used. It is read when the site is built, so redeploy after changing it.
+2. The bot is a Web Service, and Render builds it from the Dockerfile. Add `DISCORD_ENV`, and `ANTHROPIC_API_KEY` if you want the AI commands. Also add `WEB_ORIGINS` with the site's address, like `https://marnie-bot.onrender.com`. Split several with commas. Only these sites can read the API from a browser, and `*` is ignored.
+3. Free Web Services fall asleep when nobody visits them, so use an uptime monitor, like UptimeRobot. Point it at `/health` on the one Marnie you're using. It keeps her awake, and it tells you when she loses Discord.
+
+Render deploys her again when you push. To only deploy pushes that pass the tests, set Auto-Deploy to "After CI Checks Pass" in the bot's Settings.
 
 To make Render use the health check too, open the service's Settings and set Health Check Path to `/health`. Know what that does first: Render [stops sending traffic](https://render.com/docs/health-checks) to a service that fails for 15 seconds and restarts it after 60. A restart can fix a stuck bot, but if Discord is rate limiting the server, Marnie will keep restarting and logging in again, and the website will say she didn't answer instead of explaining why. Leaving Render's path on `/` and only pointing the uptime monitor at `/health` avoids both.
+
+## Where her data comes from
+
+Live Pokemon data comes from [PokeAPI](https://pokeapi.co). !dt, !dex, !compare, !weak, !wtp, and the picture commands use it. She doesn't save its answers, so they're always up to date.
+
+The names she recognizes are in [assets/csv/](assets/csv), which has about 1,350 Pokemon, 936 moves, 2,222 items, and 373 abilities. She checks what you typed against those lists, and fixes typos with them, before she asks PokeAPI for anything.
+
+!learn, !ds, and !ms use [Pokemon Showdown's](https://github.com/smogon/pokemon-showdown) data instead. It's saved in [assets/json/](assets/json), so those commands work without the internet. To download the newest version from Showdown's GitHub, do:
+
+```
+py -m scripts.build_learnsets
+```
+
+Neither folder updates by itself. A new Pokemon has to be added to the CSVs before she knows its name.
 
 ## Motivation
 
