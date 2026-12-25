@@ -279,14 +279,15 @@ def test_ai_answers(make_repl):
 
     async def create(**options):
         calls.append(options)
-        return Fake(stop_reason="end_turn", content=[Fake(type="text", text="<reply>Hi **cutie**</reply>")])
+        return Fake(stop_reason="end_turn", usage=Fake(input_tokens=1, output_tokens=1), content=[Fake(type="text", text="<reply>Hi **cutie**</reply>")])
 
     repl = make_repl(ai=True)
     repl.repl.bot.bot.get_cog("Ask").client = Fake(beta=Fake(messages=Fake(create=create)))
     assert "hi cutie" in repl.run("ask hello")
     assert "tools" not in calls[0]
-    assert "slow down" in repl.run("ask again")
-    assert len(calls) == 1
+    assert "hi cutie" in repl.run("explain hello")
+    assert "slow down" in repl.run("explain again")
+    assert len(calls) == 2
 
 
 # Pictures

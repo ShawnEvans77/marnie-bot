@@ -56,8 +56,15 @@ class TerminalContext:
         self.guild = None
         self.me = SimpleNamespace(id=0)
         self.author = SimpleNamespace(id=1, name="friend", display_name="friend")
-        self.channel = SimpleNamespace(permissions_for=lambda member: discord.Permissions.all())
-        self.message = SimpleNamespace(mentions=[], reference=None, to_reference=lambda **options: None)
+        self.channel = SimpleNamespace(permissions_for=lambda member: discord.Permissions.all(), history=self.history)
+        self.message = SimpleNamespace(
+            mentions=[], reference=None, created_at=discord.utils.utcnow(), to_reference=lambda **options: None,
+        )
+
+    async def history(self, **options):
+        '''There is no chat to read here, so !ask and !explain answer each question on its own.'''
+
+        for message in (): yield message
 
     def typing(self):
         return nullcontext()

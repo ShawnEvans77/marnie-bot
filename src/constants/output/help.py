@@ -65,7 +65,7 @@ pages = (
         "emoji": "💭",
         "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
         "commands": (
-            ("💬", "ask {question}", f"ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get {questions} questions a day. after any command on this page, wait a minute before the next one."),
+            ("💬", "ask {question}", f"ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. i read the last few messages, so follow-ups work, and you can reply to a message to ask about it. you get {questions} questions a day, and you never have to wait between them. after any other command on this page, wait a minute before using another one."),
             ("📝", "explain {question}", f"like ``!ask``, but i go into more detail, about 8 sentences. you get {claude.command_limits['explain']} a day, and they count toward your {questions} questions."),
             ("🗨️", "comment", "reply to any message with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits."),
             ("⚖️", "settle {argument}", f"i read the last {claude.history_limit} messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get {settles} a day."),

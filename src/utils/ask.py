@@ -1,5 +1,6 @@
 '''Helpers for Marnie's AI commands that don't need Discord or the API.'''
 
+from .text import shorten
 import datetime, math, re, time
 
 DISCORD_MESSAGE_LIMIT = 2000
@@ -12,15 +13,16 @@ class UsageLimits:
     '''Tracks a cooldown per person, a daily limit per person, and a daily limit for everyone together.
 
     A command can also have a smaller daily limit per person inside the shared one, given in
-    command_limits, like {"explain": 5}. Days reset at midnight UTC. Pass clock and today to control time in tests.'''
+    command_limits, like {"explain": 5}. Commands in no_cooldown don't start the cooldown. Days reset at midnight UTC. Pass clock and today to control time in tests.'''
 
     def __init__(self, cooldown_seconds: float, daily_per_user: int, daily_total: int,
-                 command_limits: dict[str, int] | None = None, clock=time.monotonic,
+                 command_limits: dict[str, int] | None = None, no_cooldown=(), clock=time.monotonic,
                  today=lambda: datetime.datetime.now(datetime.UTC).date()):
         self.cooldown_seconds = cooldown_seconds
         self.daily_per_user = daily_per_user
         self.daily_total = daily_total
         self.command_limits = command_limits or {}
+        self.no_cooldown = no_cooldown
         self.clock = clock
         self.today = today
         self.last_used = {}
@@ -69,7 +71,8 @@ class UsageLimits:
         '''Counts one question.'''
 
         self.reset_if_new_day()
-        self.last_used[user_id] = self.clock()
+        if command not in self.no_cooldown:
+            self.last_used[user_id] = self.clock()
         self.user_counts[user_id] = self.user_counts.get(user_id, 0) + 1
         self.command_counts[user_id, command] = self.command_counts.get((user_id, command), 0) + 1
         self.total_count += 1
@@ -82,7 +85,8 @@ class UsageLimits:
             self.total_count -= 1
         if self.command_counts.get((user_id, command), 0) > 0:
             self.command_counts[user_id, command] -= 1
-        self.last_used.pop(user_id, None)
+        if command not in self.no_cooldown:
+            self.last_used.pop(user_id, None)
 
 
 def lowercase_outside_code(text: str) -> str:
@@ -133,19 +137,38 @@ def reply_context(message, by_id: dict, max_characters: int) -> str:
     if getattr(original, "author", None) is None:
         return ""
 
-    quote = " ".join(pings_to_names(original.content or "", getattr(original, "mentions", ())).split())
-    if len(quote) > max_characters:
-        quote = quote[:max_characters] + "..."
-
+    quote = shorten(" ".join(words_of(original).split()), max_characters)
     said = f': "{quote}"' if quote else ""
     return f" (replying to {name_of(original.author)}{said})"
 
 
-def chat_transcript(messages, prefix: str, max_characters: int, max_message_characters: int, people=None, min_people: int = 1,
-                    max_quote_characters: int = 80) -> str | None:
-    '''Builds the chat log !settle and !review send, oldest first, newest kept when it's too long.
+def words_of(message) -> str:
+    '''What a message says, with names instead of pings. Without any text, like Marnie's !dex answers, it's
+    what its embeds say.'''
 
-    messages are discord.py messages, oldest first. Bots, commands, and empty messages are skipped.
+    text = (message.content or "").strip()
+    if not text:
+        text = "\n".join(part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
+    return pings_to_names(text, getattr(message, "mentions", ()))
+
+
+def quoted_message(message, max_characters: int) -> str:
+    '''The message a command replies to, for the prompt. Empty when it has no words.'''
+
+    words = shorten(words_of(message), max_characters)
+    return f"<message>\n{name_of(message.author)}: {words}\n</message>" if words else ""
+
+
+def chat_transcript(messages, prefix: str | None, max_characters: int, max_message_characters: int, people=None,
+                    min_people: int = 1, max_quote_characters: int = 80, me=None, replied=None) -> str | None:
+    '''Builds the chat log the AI commands send, oldest first.
+
+    messages are discord.py messages, oldest first. Bots, empty messages, and commands (which start with prefix)
+    are skipped. Without a prefix, commands are kept. With me (Marnie herself), her own messages are kept, and
+    marked "(you)" because anyone can take her name. Only real messages start a line: a message's other lines are
+    indented, so nobody can fake what someone else said.
+    When the chat is too long, its newest messages are kept. With replied (the message a command replies to), the
+    ones closest to it are kept instead, and it's cut to the length of a quote, because it's also sent in full.
     With people (a list of members), only their messages are kept, and each of them must have said something.
     Without people, everyone's messages are kept, and at least min_people people must have talked.
     A Discord reply also shows who it answers and the start of that message.
@@ -155,24 +178,27 @@ def chat_transcript(messages, prefix: str, max_characters: int, max_message_char
     by_id = {getattr(message, "id", None): message for message in messages}
     lines = []
     authors = set()
+    middle = len(messages)
 
     for message in messages:
+        longest = max_message_characters
+        if replied is not None and message.id == replied.id:
+            middle = len(lines)
+            longest = max_quote_characters
+
         author = message.author
-        if getattr(author, "bot", False):
+        is_me = me is not None and author.id == me.id
+        if getattr(author, "bot", False) and not is_me:
             continue
         if allowed is not None and author.id not in allowed:
             continue
 
-        content = (message.content or "").strip()
-        if not content or content.startswith(prefix):
+        content = shorten(words_of(message), longest)
+        if not content or (prefix is not None and content.startswith(prefix)):
             continue
 
-        content = pings_to_names(content, getattr(message, "mentions", ()))
-
-        if len(content) > max_message_characters:
-            content = content[:max_message_characters] + "..."
-
-        lines.append(f"{name_of(author)}{reply_context(message, by_id, max_quote_characters)}: {content}")
+        speaker = f"{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
+        lines.append(f"{speaker}: {content}".replace("\n", "\n  "))
         authors.add(author.id)
 
     if len(authors) < min_people or (allowed is not None and authors != allowed):
@@ -180,13 +206,13 @@ def chat_transcript(messages, prefix: str, max_characters: int, max_message_char
 
     kept = []
     used = 0
-    for line in reversed(lines):
-        if used + len(line) + 1 > max_characters:
+    for index in sorted(range(len(lines)), key=lambda index: abs(index - middle)):
+        used += len(lines[index]) + 1
+        if used > max_characters:
             break
-        kept.append(line)
-        used += len(line) + 1
+        kept.append(index)
 
-    return "\n".join(reversed(kept)) or None
+    return "\n".join(lines[index] for index in sorted(kept)) or None
 
 
 # A person pinged in a message's raw text, like <@123> (or the older <@!123>).

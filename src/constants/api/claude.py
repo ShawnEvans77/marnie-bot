@@ -22,7 +22,7 @@ max_tokens = {
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $2, plus a little for member lookups.
+# Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -37,9 +37,13 @@ limits = {
     "reviews": {"cooldown_seconds": 60, "per_user": 3, "total": 10},
 }
 
-# After any AI command, a person waits this long before using any other one.
+# After any AI command except the ones in no_cooldown, a person waits this long before using another.
 # A group's own cooldown above can be longer, which makes repeats of that group wait more.
 shared_cooldown_seconds = 60
+
+# Commands that never wait for a cooldown and never start one, so follow-ups can come right away.
+# Their daily limits still apply, so this doesn't change the most a day can cost.
+no_cooldown = {"ask"}
 
 # Commands with their own daily limit per person, on top of their group's. Each use still
 # counts toward the group, so 3 !explains leave 17 of someone's 20 questions.
@@ -50,8 +54,17 @@ command_limits = {
 # Longest question someone may ask, in characters.
 max_question_length = 1000
 
-# !comment reads at most this many characters of the message it replies to.
-comment_max_characters = 2000
+# When a question or !comment replies to a message, at most this many characters of it are sent.
+replied_max_characters = 2000
+
+# !ask, !explain, and !comment also read the chat around them, so follow-ups make sense: up to this many
+# messages, sent within this many minutes, and at most this many characters of them.
+# That adds about 0.3 cents to a question in a busy channel, and never more than about 0.5.
+# A message can be longer here than in !settle, so that a whole !explain answer fits.
+context_limit = 20
+context_minutes = 60
+context_max_characters = 3000
+context_max_message_characters = 1000
 
 # !settle and !review read up to this many recent messages in the channel,
 # and send at most this many characters of them.

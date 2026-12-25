@@ -72,6 +72,8 @@ Without a key, Marnie still runs; these commands just say she isn't set up yet. 
 
 In a server, all five commands can look up members when an answer depends on who someone is. A lookup sends their usernames, nicknames, ids, join dates, and account creation dates to the Claude API. Every question also sends the name, username, and id of the person asking.
 
+!ask, !explain, and !comment also read up to 20 messages from the hour before, so a follow-up like "what about 32 bit?" makes sense. If you reply to a message, she reads that message and the chat around it instead, so you can reply to one of her old answers to pick it back up. Those messages are sent to the Claude API with the question. If she isn't allowed to read the channel's history, she answers without it.
+
 You can change her language by editing language.py. View all supported languages [here](https://pokeapi.co/api/v2/language). Marnie's default language is the Queen's English.
 ## Usage
 Commands are typed in this form:
@@ -135,9 +137,9 @@ All of her commands are as follows:
 * !**art** {pokemon} - Returns a Pokemon's official artwork. Like !dt, you can query Pokemon by their name or dex number.
 * !**randart** - Returns a random Pokemon's official artwork.
 * !**wtp** - Starts a round of Who's That Pokemon! Shows a silhouette, and the first person to type the Pokemon's name within 30 seconds wins. Forms don't matter, so "landorus" is right for Landorus-Therian, and small typos are forgiven.
-* !**ask** {question} - Answers a question in Marnie's voice, as briefly as the question allows: a few words for a simple fact, and at most about 6 sentences for a broad question. Use !explain for more detail. Each person gets 20 questions a day, and has to wait 1 minute after any AI command before using another. The whole bot answers at most 100 a day.
+* !**ask** {question} - Answers a question in Marnie's voice, as briefly as the question allows: a few words for a simple fact, and at most about 6 sentences for a broad question. Use !explain for more detail. She reads the last few messages too, so you can ask a follow-up, or reply to a message to ask about it. Each person gets 20 questions a day, with no wait between them. After any of the other AI commands, a person has to wait 1 minute before using another one, but !ask still works. The whole bot answers at most 100 a day.
 * !**explain** {question} - Like !ask, but answers in more detail, about 8 sentences. This is the one to use for "tell me everything about X" questions. Each person gets 3 a day, and they count toward !ask's 20.
-* !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 1 to 3 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message to the Claude API.
+* !**comment** - Reply to a message with !comment, and Marnie says what she thinks of it in 1 to 3 sentences. Words after the command are passed along as a question. It shares !ask's limits. Note that it sends the message, and the chat around it, to the Claude API.
 * !**settle** {argument} - Reads up to 100 recent messages in the channel and decides who is more right, and why, in about 3 sentences. Ask for a shorter answer, like "in 1 sentence", and she sticks to it (this works for every AI command). You can describe the argument, like "!settle ash says gary cheated, is he right?" or "!settle am i right or was ash right?", and she works out who you mean. You can also just name or tag two people, or one to settle it between you and them. With nothing after it, she finds the argument herself. Each person gets 3 a day, and the whole bot settles at most 20 a day. Note that it sends those messages, the start of any messages they reply to, and the names of the server's members if you type any words after the command, to the Claude API to be judged.
 * !**review** {focus} - Reads up to 100 recent messages in the channel and reviews the chat's quality in about 3 sentences, with a score out of 10. Add a question or a person, like "!review who was the funniest?", and she answers just that in a sentence or two. Each person gets 3 a day, and the whole bot reviews at most 10 a day. Note that it sends those messages, the start of any messages they reply to, and the names of the server's members if you add a focus, to the Claude API.
 * !**top** - Lists the top 3 chatters in this channel, counted from up to 10000 recent messages. Bots, commands, and people who left the server are not counted.
@@ -238,7 +240,7 @@ It also keeps PokeAPI's responses to your last command, which is where `/json` g
 py -m repl.repl --ai
 ```
 
-The key comes from .env, and her usual cooldown and limits still apply. The daily counts start over each time you start the REPL.
+The key comes from .env, and her usual cooldown and limits still apply. The daily counts start over each time you start the REPL. There's no chat for her to read here, so she answers each question on its own.
 
 Past commands, including questions, are saved in a file named .marnie_repl_history in your home folder. You can delete it at any time.
 

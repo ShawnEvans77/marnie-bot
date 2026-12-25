@@ -3,7 +3,7 @@ from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils
 from ...utils.text import duration
-import discord, aiohttp, asyncio, logging, os, sys
+import discord, aiohttp, asyncio, datetime, logging, os, sys
 
 log = logging.getLogger(__name__)
 
@@ -12,6 +12,9 @@ SOMETHING_WRONG = "something went wrong on my end... try again in a bit?"
 
 # Replies ping the person who used the command, and nobody else, even if the text names someone.
 REPLY_PING = discord.AllowedMentions(everyone=False, users=False, roles=False, replied_user=True)
+
+# What reading messages from Discord can raise.
+READ_ERRORS = (discord.HTTPException, aiohttp.ClientError, OSError)
 
 # Server-side fallback: if the model declines a request for policy reasons,
 # the API retries it on a fallback model in the same call.
@@ -100,7 +103,7 @@ def length_for(mode: str, request: str | None) -> str:
 
 
 def transcript_of(history, **options) -> str | None:
-    '''The recent chat as text, kept within the limits in claude.py.'''
+    '''The recent chat as text for !settle and !review, kept within the limits in claude.py.'''
 
     return ask_utils.chat_transcript(
         history, command.prefix, claude.history_max_characters, claude.history_max_message_characters, **options,
@@ -127,7 +130,9 @@ class Ask(commands.Cog):
         self.client = client
         self.client_lock = asyncio.Lock()
         self.limits = {
-            group: ask_utils.UsageLimits(limit["cooldown_seconds"], limit["per_user"], limit["total"], claude.command_limits)
+            group: ask_utils.UsageLimits(
+                limit["cooldown_seconds"], limit["per_user"], limit["total"], claude.command_limits, claude.no_cooldown,
+            )
             for group, limit in claude.limits.items()
         }
 
@@ -166,8 +171,8 @@ class Ask(commands.Cog):
             await say(ctx, f"reply to a message with ``{command.prefix}comment`` and i'll tell you what i think of it <3")
             return
 
-        content = (original.content or "").strip()
-        if not content:
+        quoted = ask_utils.quoted_message(original, claude.replied_max_characters)
+        if not quoted:
             await say(ctx, "that message has no words for me to read...")
             return
 
@@ -177,15 +182,11 @@ class Ask(commands.Cog):
         if not await self.ready(ctx, "comment"):
             return
 
-        content = ask_utils.pings_to_names(content, getattr(original, "mentions", ()))
-        if len(content) > claude.comment_max_characters:
-            content = content[:claude.comment_max_characters] + "..."
-
-        prompt = f"{persona.comment_instructions}\n\n<message>\n{ask_utils.name_of(original.author)}: {content}\n</message>"
+        parts = [await self.context(ctx, original), persona.comment_instructions, quoted]
         if question and question.strip():
-            prompt += f"\n\n{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}"
+            parts.append(f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}")
 
-        await self.reply(ctx, prompt, "comment", question)
+        await self.reply(ctx, "\n\n".join(filter(None, parts)), "comment", question)
 
     async def replied_to(self, ctx):
         '''The message the command replies to, or None if it isn't a reply or the message is gone.'''
@@ -195,7 +196,9 @@ class Ask(commands.Cog):
             return None
 
         resolved = reference.resolved
-        if resolved is not None and not isinstance(resolved, discord.DeletedReferencedMessage):
+        if isinstance(resolved, discord.DeletedReferencedMessage):
+            return None
+        if resolved is not None:
             return resolved
 
         if reference.message_id is None:
@@ -203,8 +206,38 @@ class Ask(commands.Cog):
 
         try:
             return await ctx.channel.fetch_message(reference.message_id)
-        except discord.HTTPException:
+        except READ_ERRORS:
             return None
+
+    async def context(self, ctx, replied=None) -> str:
+        '''The chat around the message the command replies to, or before the command, for the prompt.
+
+        It only helps Claude follow along, so it's empty when nobody talked or Marnie can't read the chat.'''
+
+        center = ctx.message if replied is None else replied
+        nearby = datetime.timedelta(minutes=claude.context_minutes)
+
+        try:
+            history = [message async for message in ctx.channel.history(
+                limit=claude.context_limit,
+                around=replied,
+                after=center.created_at - nearby,
+                before=min(center.created_at + nearby, ctx.message.created_at),
+                oldest_first=False,
+            )]
+        except READ_ERRORS as error:
+            log.warning("answering without the chat, because it couldn't be read: %s", type(error).__name__)
+            return ""
+
+        transcript = ask_utils.chat_transcript(
+            history[::-1], None, claude.context_max_characters, claude.context_max_message_characters,
+            me=ctx.me, replied=replied,
+        )
+        if transcript is None:
+            return ""
+
+        instructions = persona.context_instructions.format(asker=ask_utils.name_of(ctx.author))
+        return f"{instructions}\n\n<chat>\n{transcript}\n</chat>"
 
     @commands.command()
     async def settle(self, ctx, *, query: str = None):
@@ -320,7 +353,7 @@ class Ask(commands.Cog):
             self.refund(ctx, mode)
             await say(ctx, "sorry, i'm not allowed to read this channel's message history...")
             return None
-        except (discord.HTTPException, aiohttp.ClientError, OSError):
+        except READ_ERRORS:
             self.refund(ctx, mode)
             log.exception("%s couldn't read the chat", mode)
             await say(ctx, "sorry, i couldn't read the chat right now... try again in a bit?")
@@ -348,7 +381,15 @@ class Ask(commands.Cog):
         if await self.too_long(ctx, question) or not await self.ready(ctx, mode):
             return
 
-        await self.reply(ctx, ask_utils.pings_to_names(question.strip(), ctx.message.mentions), mode, question)
+        replied = await self.replied_to(ctx)
+        quoted = ask_utils.quoted_message(replied, claude.replied_max_characters) if replied is not None else ""
+
+        parts = [await self.context(ctx, replied)]
+        if quoted:
+            parts += [persona.replying_instructions.format(asker=ask_utils.name_of(ctx.author)), quoted]
+        parts.append(ask_utils.pings_to_names(question.strip(), ctx.message.mentions))
+
+        await self.reply(ctx, "\n\n".join(filter(None, parts)), mode, question)
 
     async def ready(self, ctx, mode: str) -> bool:
         '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
@@ -371,8 +412,8 @@ class Ask(commands.Cog):
             await say(ctx, f"you've used all {claude.command_limits[mode]} of your ``{command.prefix}{mode}`` uses for today lmao. you still have ``{command.prefix}ask`` tho 💕")
             return False
 
-        # Using any AI command starts the shared cooldown for all of them.
-        wait = max(
+        # Every AI command except the ones in no_cooldown starts the shared cooldown.
+        wait = 0 if mode in claude.no_cooldown else max(
             limits.seconds_left(ctx.author.id),
             *(used.seconds_left(ctx.author.id, claude.shared_cooldown_seconds) for used in self.limits.values()),
         )
@@ -412,6 +453,9 @@ class Ask(commands.Cog):
                 fallbacks="default",
                 **options,
             )
+            # How much each request really costs, without anything people typed.
+            log.info("%s used %d input and %d output tokens", mode, response.usage.input_tokens, response.usage.output_tokens)
+
             # A lookup that came out malformed. The rest of the response can be cut off, so none of it
             # is used. Raising here gives the person their use back.
             if response.stop_reason == "schema_enforcement_failed":

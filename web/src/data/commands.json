@@ -204,7 +204,7 @@
         {
           "name": "ask",
           "arguments": "{question}",
-          "description": "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. you get 20 questions a day. after any command on this page, wait a minute before the next one.",
+          "description": "ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. i read the last few messages, so follow-ups work, and you can reply to a message to ask about it. you get 20 questions a day, and you never have to wait between them. after any other command on this page, wait a minute before using another one.",
           "examples": [
             "!ask why is the sky blue?"
           ]
