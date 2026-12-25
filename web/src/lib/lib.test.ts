@@ -90,7 +90,7 @@ it('searches names and descriptions', () => {
   expect(names('!dex')).toContain('dex')
   expect(names('silhouette')).toEqual(['wtp'])
   expect(names('zzz')).toEqual([])
-  expect(names('  ')).toHaveLength(25)
+  expect(names('  ')).toHaveLength(27)
 })
 
 

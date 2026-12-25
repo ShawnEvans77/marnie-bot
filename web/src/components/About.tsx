@@ -2,8 +2,8 @@ import { art, links, outside } from '../lib/links'
 import { Topics } from './Topics'
 
 const features = [
-  ['Pokémon lookups', 'Marnie understands nicknames, Pokédex numbers and typos. Ask her about a Pokémon, move, item or ability with ``!dt``, or use ``!dex`` for the full entry with artwork.'],
-  ['Team building', '``!learn`` says whether a Pokémon can legally know a set of moves together, including moves from events, breeding and older games. ``!ds`` finds Pokémon by type, stats, moves and more.'],
+  ['Pokémon lookups', 'Marnie understands nicknames, Pokédex numbers and typos. Ask her about a Pokémon, move, item or ability with ``!dt``, or use ``!dex`` for the full entry with artwork. ``!compare`` puts two Pokémon side by side.'],
+  ['Team building', '``!learn`` says whether a Pokémon can legally know a set of moves together, including moves from events, breeding and older games. ``!ds`` finds Pokémon by type, stats, moves and more, and ``!ms`` does the same for moves.'],
   ['AI-powered commands', '``!ask`` answers questions in Marnie’s own voice. ``!settle`` reads the recent chat and decides who is right in an argument. ``!review`` scores the chat out of 10.'],
   ['Games and chat', '``!wtp`` shows a silhouette, and the first person to name the Pokémon wins. ``!wc`` turns a channel’s messages into a word cloud. Marnie also announces when someone gets muted and when they’re back.'],
 ]

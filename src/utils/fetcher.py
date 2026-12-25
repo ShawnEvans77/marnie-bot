@@ -255,18 +255,44 @@ class Fetcher:
         '''Finds the Pokemon a query means, then returns its picture as [URL, Pokemon]. Returns
         Marnie's message instead if there is no such Pokemon, or if it has no such picture.'''
 
-        sanitized_query = Fetcher.mon_sanitize(Fetcher.sanitize(query))
-        pokemon = Fetcher.special_name(sanitized_query)
+        pokemon, _ = Fetcher.pokemon_name(query)
 
-        if not pokemon:
-            known = sanitized_query in game_lists.pokemon
-            pokemon = sanitized_query if known else game_lists.pokemon.close_match(sanitized_query)
-
-        if not pokemon: return f"i don't think {shorten(query)} is a pokemon... check your spelling?"
+        if not pokemon: return Fetcher.not_a_pokemon(query)
 
         url = find_url(Fetcher.get(urls.poke_url+pokemon).json())
 
         return [url, pokemon] if url else f"sorry, {pokemon} has no {label} right now"
+
+    def compare(self, first: str, second: str) -> tuple[DexEntry, DexEntry] | str:
+        '''Looks up two Pokemon for !compare. Returns Marnie's message instead if either isn't a
+        Pokemon, or if both are the same one.'''
+
+        found = [(query, *Fetcher.pokemon_name(query)) for query in (first, second)]
+
+        if unknown := [Fetcher.not_a_pokemon(query) for query, name, _ in found if not name]: return "\n".join(unknown)
+        if found[0][1] == found[1][1]: return f"that's {found[0][1]} both times, silly! it's a tie <3"
+
+        return tuple(DexEntry(kind="pokemon", name=name, data=Fetcher.get(urls.poke_url+name).json(),
+                              note=Fetcher.fuzzy(query, name).strip() if fuzzy else None) for query, name, fuzzy in found)
+
+    @staticmethod
+    def pokemon_name(query: str) -> tuple[str | None, bool]:
+        '''Finds the Pokemon a query means by name, alias, dex number, or typo. Returns its PokeAPI name,
+        or None, and whether it was only a fuzzy match.'''
+
+        sanitized_query = Fetcher.mon_sanitize(Fetcher.sanitize(query))
+
+        if name := Fetcher.special_name(sanitized_query): return name, False
+        if sanitized_query in game_lists.pokemon: return sanitized_query, False
+
+        name = game_lists.pokemon.close_match(sanitized_query)
+        return name, name is not None
+
+    @staticmethod
+    def not_a_pokemon(query: str) -> str:
+        '''Message for a query that isn't a Pokemon, for the commands that only take one.'''
+
+        return f"i don't think {shorten(query)} is a pokemon... check your spelling?"
 
     @staticmethod
     def get_types(pokemon: str) -> list[str]:

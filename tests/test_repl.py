@@ -115,7 +115,7 @@ def test_typos_are_forgiven_like_in_discord(repl, web):
     assert 'ummmm... "snomm"? perhaps you meant snom?' in repl.run("dt snomm")
 
 
-@pytest.mark.parametrize("name", ["dt", "dex", "weak", "learn", "ds", "sprite", "shiny", "art", "pick"])
+@pytest.mark.parametrize("name", ["dt", "dex", "compare", "weak", "learn", "ds", "ms", "sprite", "shiny", "art", "pick"])
 def test_commands_without_a_query_explain_themselves(repl, name):
     assert f"!{name}" in repl.run(name)
     assert repl.repl.last.messages[0].content.count("remember") == 1
@@ -159,6 +159,14 @@ def test_ds_all_shows_every_result(repl):
 
 def test_ds_mistakes_are_explained(repl):
     assert "could not be found in any of the search categories" in repl.run("ds asdfghjkl")
+
+
+def test_ms_and_compare(repl, web, monkeypatch):
+    async def download(url): return png()
+    monkeypatch.setattr(repl.repl.bot.bot.get_cog("Pokedex"), "download", download)
+    assert "Overheat • Fire special • 130 power" in " ".join(repl.run("ms fire, bp = 130").split())
+    text = repl.run("compare snom, frosmoth")
+    assert "Snom vs Frosmoth" in text and "45 ██████   SPA   ██████  45" in text and "▀" in text
 
 
 def test_learn_and_pick(repl):
@@ -567,7 +575,7 @@ def test_command_suggestions():
 @pytest.mark.parametrize("typed, expected", [
     ("dt morpeko-f", "morpeko-full-belly"), ("!dex ice sca", "ice-scales"), ("sprite snor", "snorlax"), ("weak fir", "fire"),
     ("weak fire/fly", "flying"), ("learn pika", "pikachu"), ("learn gen4, pika", "pikachu"), ("learn pikachu, sur", "surf"),
-    ("ds fire, volt sw", "volt switch"), ("ds !wat", "water"), ("/raw dt snor", "snorlax"),
+    ("ds fire, volt sw", "volt switch"), ("ds !wat", "water"), ("compare snom, frosm", "frosmoth"), ("ms fire, prio", "priority"), ("ms garcho", "garchomp"), ("/raw dt snor", "snorlax"),
 ])
 def test_query_suggestions(typed, expected):
     assert suggest(typed)[0] == expected

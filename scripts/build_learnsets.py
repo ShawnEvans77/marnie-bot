@@ -1,8 +1,8 @@
-'''Rebuilds Marnie's copy of Pokemon Showdown's data, which !learn and !ds read.
+'''Rebuilds Marnie's copy of Pokemon Showdown's data, which !learn, !ds, and !ms read.
 
 Showdown keeps its data as TypeScript object literals. This script downloads those files, reads
-them with a small parser written for that subset of JavaScript, keeps only what !learn and !ds
-need, and writes plain JSON to assets/json/:
+them with a small parser written for that subset of JavaScript, keeps only what those
+commands need, and writes plain JSON to assets/json/:
 
     learnsets.json  {species id: {move id: [sources like "9M", "8L33", "7E", "6S2"]}}
     species.json    {species id: {name, gen, forme, baseSpecies, prevo, changesFrom, ...}}
@@ -11,6 +11,7 @@ need, and writes plain JSON to assets/json/:
     abilities.json  {ability id: name}
     typechart.json  {defending type: {attacking type: 0 normal, 1 weak, 2 resists, 3 immune}}
     dexsearch.json  {species id: {name, types, tier, baseStats, ...}}, every Pokemon /dexsearch looks at
+    movesearch.json {move id: {name, type, category, basePower, flags, ...}}, every move /movesearch looks at
 
 Run it from the repo root with:  py -m scripts.build_learnsets
 Like the CSVs, the JSON is a snapshot that only changes when this is run and the result committed.'''
@@ -373,6 +374,79 @@ def build_moves(moves: dict) -> dict:
     }
 
 
+def trapping_moves(moves_text: str) -> set[str]:
+    '''The moves that trap their target with code: an onHit, on its own or inside "secondary" or "self",
+    that adds the "trapped" volatile. /movesearch looks for the same thing in the compiled functions.'''
+
+    found, move, section, inner = set(), None, None, None
+
+    for line in moves_text.splitlines():
+        if match := re.match(r"\t([a-z0-9]+): \{", line): move, section, inner = match.group(1), None, None
+        elif match := re.match(r"\t\t(\w+)", line): section, inner = match.group(1), None
+        elif match := re.match(r"\t\t\t(\w+)", line): inner = match.group(1)
+
+        if re.search(r"\b(?:target|pokemon)\.addVolatile\(['\"]trapped['\"],", line):
+            if section == "onHit" or (section in ("secondary", "self") and inner == "onHit"): found.add(move)
+
+    return found
+
+
+def build_movesearch(moves: dict, moves_text: str) -> dict:
+    '''Builds what /movesearch checks for every move, with the defaults from Showdown's Move constructor.
+    An empty object counts as true in JavaScript, so optional objects are compared with None.'''
+
+    trapping = trapping_moves(moves_text)
+
+    def build(move_id: str, entry: dict) -> dict:
+        flags = entry.get("flags", {})
+        secondary = entry.get("secondary")
+        secondaries = entry.get("secondaries") or ([secondary] if secondary is not None else [])
+        z_move = entry.get("zMove") or {}
+
+        computed = {
+            "secondary": bool(secondaries) or bool(entry.get("hasSheerForceBoost")),
+            "zmove": bool(entry.get("isZ")),
+            "highcrit": bool(entry.get("willCrit")) or (entry.get("critRatio") or 1) > 1,
+            "multihit": bool(entry.get("multihit")),
+            "protection": bool(entry.get("stallingMove")) and move_id != "endure",
+            "ohko": bool(entry.get("ohko")),
+        }
+
+        def first_boosts(*holders):
+            # The first of these that has stat changes is the only one that counts.
+            return next((holder["boosts"] for holder in holders if holder and holder.get("boosts") is not None), None)
+
+        volatiles = [part.get("volatileStatus") for part in (entry, *secondaries)]
+        if move_id in trapping: volatiles.append("trapped")
+
+        return {
+            "name": entry["name"],
+            "gen": move_gen(entry),
+            "type": entry["type"],
+            "category": entry["category"],
+            "target": entry["target"],
+            "contestType": entry.get("contestType") or "Cool",
+            "basePower": entry["basePower"],
+            "accuracy": entry["accuracy"],
+            "pp": entry["pp"],
+            "priority": entry.get("priority") or 0,
+            "flags": sorted({*flags, *(flag for flag, has in computed.items() if has)}),
+            "isMax": bool(entry.get("isMax")),
+            "isNonstandard": entry.get("isNonstandard"),
+            "recovery": entry.get("drain") is not None or "heal" in flags,
+            "zrecovery": z_move.get("effect") == "heal",
+            "recoil": entry.get("recoil") is not None or bool(entry.get("hasCrashDamage")),
+            "pivot": bool(entry.get("selfSwitch")) and move_id not in ("revivalblessing", "batonpass"),
+            "boosts": first_boosts(entry, (secondary or {}).get("self"), entry.get("selfBoost")),
+            "lowers": first_boosts(entry, secondary, entry.get("self")),
+            "zboosts": z_move.get("boost"),
+            "status": sorted({part["status"] for part in (entry, *secondaries) if part.get("status")}),
+            "volatileStatus": sorted({volatile for volatile in volatiles if volatile}),
+        }
+
+    return {move_id: build(move_id, entry) for move_id, entry in moves.items()}
+
+
 def build_aliases(aliases: dict, species: dict, moves: dict, abilities: dict) -> dict:
     '''Splits Showdown's aliases by what they point at: a species, a move, or an ability.
     Aliases for formats and items are left out.'''
@@ -583,11 +657,13 @@ def main():
     alias_ids = {alias: to_id(target) for alias, target in aliases_raw.items()}
     dexsearch = build_dexsearch(pokedex_raw, formats_data_raw, learnsets_raw, alias_ids, lc_banlist)
     typechart = build_typechart(typechart_raw)
+    movesearch = build_movesearch(moves_raw, moves_text)
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
     outputs = (("learnsets.json", learnsets), ("species.json", species), ("moves.json", moves), ("aliases.json", aliases),
-               ("abilities.json", abilities), ("typechart.json", typechart), ("dexsearch.json", dexsearch))
+               ("abilities.json", abilities), ("typechart.json", typechart), ("dexsearch.json", dexsearch),
+               ("movesearch.json", movesearch))
 
     for filename, data in outputs:
         with open(os.path.join(OUT_DIR, filename), "w", encoding="utf-8", newline="\n") as file:

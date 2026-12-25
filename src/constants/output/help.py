@@ -31,9 +31,11 @@ pages = (
         "commands": (
             ("📖", "dt {query}", "info on a pokemon, ability, item, or move. you can look pokemon up by name or dex number, like ``!dt morpeko`` or ``!dt 877``."),
             ("📚", "dex {query}", "like ``!dt``, but with more detail: official art, stat bars, type matchups, the dex entry, breeding info, and the evolution line. works on pokemon, abilities, items, and moves, like ``!dex morpeko``."),
+            ("🆚", "compare {pokemon}, {pokemon}", "two pokemon side by side, like ``!compare garchomp, dragonite``."),
             ("🛡️", "weak {type or pokemon}", "weaknesses, resistances, and immunities of a type or a pokemon. for two types, split them with a slash or a comma, like ``!weak fire/water``."),
             ("🎓", "learn {gen}, {pokemon}, {moves...}", "can a pokemon learn these moves, and how? just like showdown's ``/learn``. the gen is optional and means gen 9 if you leave it out, like ``!learn pikachu, surf`` or ``!learn gen4, pikachu, surf, volt tackle``."),
             ("🔎", "ds {terms...}", "search for pokemon, just like showdown's ``/dexsearch``. split terms with commas, and i'll find pokemon that fit them all. search by type, tier, color, move, ability, gen, resists, weak, recovery, zrecovery, priority, stats, weight, height, egg group, pivot, or restricted. ``!`` means not, ``|`` means or, like ``!ds fire, ou``, ``!ds water, spe > 100``, or ``!ds !fire, roost | recover``. big lists get cut short, so add ``all`` and i'll dm you every result!"),
+            ("🥊", "ms {terms...}", "like ``!ds``, but for moves. search by type, category, power, accuracy, pp, priority, flag, status, or who learns it, like ``!ms fire, bp > 100`` or ``!ms snom, special``."),
             ("🎲", "randmon", "info on a random pokemon."),
             ("👾", "sprite {pokemon}", "a pokemon's sprite, by name or dex number."),
             ("✨", "shiny {pokemon}", "a pokemon's shiny sprite, by name or dex number."),

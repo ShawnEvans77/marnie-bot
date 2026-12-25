@@ -1,7 +1,7 @@
 '''What the REPL suggests while you type: commands first, then whatever fits the command.'''
 
 from src.constants.output import help as h
-from src.utils import dexsearch, game_lists
+from src.utils import dexsearch, game_lists, movesearch
 from prompt_toolkit.completion import Completer, Completion
 import re
 
@@ -45,6 +45,18 @@ def search_terms() -> list[tuple[str, str]]:
     return words + [(name.replace("-", " "), kind) for name, kind in names_of("move", "ability")]
 
 
+def move_search_terms() -> list[tuple[str, str]]:
+    '''What !ms can search for.'''
+
+    words = [(name, "type") for name in game_lists.types if name in movesearch.types()]
+    words += [(category, "category") for category in movesearch.CATEGORIES]
+    words += [(flag, "flag") for flag in movesearch.FLAGS]
+    words += [(word, "status") for word in ("burn", "paralyze", "poison", "toxic", "sleep", "freeze", "flinch", "confuse", "trap")]
+    words += [(word, "search") for word in ("priority", "recovery", "recoil", "pivot", "natdex", "all", "bp desc", "bp asc")]
+    words += [(f"{word} {stat}", "search") for word in ("boosts", "lowers") for stat in movesearch.STATS if stat != "hp"]
+    return words + names_of("pokemon")
+
+
 def used_names(past_commands: list[str]) -> dict[str, int]:
     '''Everything past commands asked about, as {name: how many commands ago}.'''
 
@@ -80,6 +92,8 @@ def split_query(name: str, query: str) -> tuple[str, list[tuple[str, str]]]:
         return query, names_of("pokemon", "move", "ability", "item")
     if name in ("sprite", "shiny", "art"):
         return query, names_of("pokemon")
+    if name == "compare":
+        return re.split(r"[,/]", query)[-1], names_of("pokemon")
     if name == "weak":
         pieces = re.split(r"[,/]", query)
         return pieces[-1], names_of("type") if len(pieces) > 1 else names_of("type", "pokemon")
@@ -90,6 +104,8 @@ def split_query(name: str, query: str) -> tuple[str, list[tuple[str, str]]]:
         return last, names_of("move")
     if name == "ds":
         return re.split(r"[,|]", query)[-1].lstrip(" !"), search_terms()
+    if name == "ms":
+        return re.split(r"[,|]", query)[-1].lstrip(" !"), move_search_terms()
     return "", []
 
 

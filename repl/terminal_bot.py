@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 from types import SimpleNamespace
 import discord, requests, time
 
-POKEMON_COMMANDS = ("dt", "dex", "weak", "learn", "ds", "randmon", "sprite", "shiny", "art", "randsprite", "randart", "pick")
+POKEMON_COMMANDS = ("dt", "dex", "compare", "weak", "learn", "ds", "ms", "randmon", "sprite", "shiny", "art", "randsprite", "randart", "pick")
 AI_COMMANDS = ("ask", "explain")
 
 # These two are written again in app.py, because in Discord they wait for messages and button presses.

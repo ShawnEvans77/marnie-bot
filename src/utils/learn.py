@@ -489,8 +489,9 @@ def parse_query(text: str) -> Query | str:
     return query
 
 
-def species_candidates(query: str):
-    '''The ids a species query might mean, best guess first.'''
+def species_candidates(query: str, first_word: bool = True):
+    '''The ids a species query might mean, best guess first. first_word is whether to try its first
+    word on its own.'''
 
     query_id = to_id(query)
     lowered = query.strip().lower()
@@ -512,23 +513,17 @@ def species_candidates(query: str):
 
     # PokeAPI's default forms, like "giratina-altered", are plain "giratina" on Showdown.
     words = re.split(r"[\s\-]+", lowered)
-    if len(words) > 1: yield to_id(words[0])
+    if first_word and len(words) > 1: yield to_id(words[0])
 
 
-def find_species(query: str) -> tuple[dict, bool] | None:
-    '''Finds the species a query means, the way Showdown does, plus Marnie's nicknames and typo
-    forgiveness. Returns the species and whether it was only a fuzzy guess.'''
+def exact_species(query: str, first_word: bool = True) -> dict | None:
+    '''Finds the species a query names, the way Showdown does, plus Marnie's nicknames.'''
 
     store = data()
-    query_id = to_id(query)
 
-    if query_id.isdigit():
-        species = store.species_by_num.get(int(query_id))
-        return (species, False) if species else None
-
-    for candidate in species_candidates(query):
-        if candidate in store.species: return store.species[candidate], False
-        if candidate in store.species_aliases: return store.species[store.species_aliases[candidate]], False
+    for candidate in species_candidates(query, first_word):
+        if candidate in store.species: return store.species[candidate]
+        if candidate in store.species_aliases: return store.species[store.species_aliases[candidate]]
 
         # "megaalakazam", "alakazammega", "galarianzapdos", "zapdosg", and so on
         for forme, words in FORME_WORDS.items():
@@ -537,7 +532,23 @@ def find_species(query: str) -> tuple[dict, bool] | None:
                 if candidate.startswith(word): name = candidate[len(word):]
                 elif candidate.endswith(word): name = candidate[:-len(word)]
             name = store.species_aliases.get(name, name)
-            if name + forme in store.species: return store.species[name + forme], False
+            if name + forme in store.species: return store.species[name + forme]
+
+    return None
+
+
+def find_species(query: str) -> tuple[dict, bool] | None:
+    '''Finds the species a query means by name, dex number, or typo. Returns the species and
+    whether it was only a fuzzy guess.'''
+
+    store = data()
+    query_id = to_id(query)
+
+    if query_id.isdigit():
+        species = store.species_by_num.get(int(query_id))
+        return (species, False) if species else None
+
+    if species := exact_species(query): return species, False
 
     match = process.extractOne(query_id, list(store.species), scorer=fuzz.ratio, score_cutoff=thresholds.poke_threshold)
     return (store.species[match[0]], True) if match else None

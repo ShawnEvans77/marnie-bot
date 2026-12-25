@@ -16,7 +16,7 @@ def test_shorten_leaves_normal_text_alone():
     assert shorten("a" * 101) == "a" * 100 + "..."
 
 
-@pytest.mark.parametrize("name", ["dt", "dex", "weak", "sprite", "shiny", "art", "learn", "ds", "id", "wc", "mutecount", "pick"])
+@pytest.mark.parametrize("name", ["dt", "dex", "weak", "sprite", "shiny", "art", "learn", "ds", "ms", "compare", "id", "wc", "mutecount", "pick"])
 def test_every_command_answers_a_very_long_message(marnie, name):
     ctx = FakeCtx(guild=SimpleNamespace(id=1, members=[]))
     ctx.typing = FakeTyping

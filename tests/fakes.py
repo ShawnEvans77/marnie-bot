@@ -17,12 +17,12 @@ class FakeTyping:
 class FakeCtx:
     '''A command's context. sent holds the text of each message, and calls holds (text, options) pairs.'''
 
-    def __init__(self, guild=None, author=None, embed_links: bool = True, reply=None):
+    def __init__(self, guild=None, author=None, embed_links: bool = True, reply=None, attach_files: bool = True):
         self.guild = guild
         self.author = author
         self.command = None
         self.me = SimpleNamespace()
-        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links))
+        self.channel = SimpleNamespace(permissions_for=lambda member: SimpleNamespace(embed_links=embed_links, attach_files=attach_files))
         self.calls = []
         self.reply = reply
 

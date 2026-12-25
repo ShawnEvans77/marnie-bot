@@ -125,17 +125,24 @@ def stat_bar(value: int | float) -> str:
     return d.bar_full * filled + d.bar_empty * (d.bar_width - filled)
 
 
+def stats(data: dict) -> list[int | float] | None:
+    '''Returns a Pokemon's six base stats in the usual order, or None unless all six are there.'''
+
+    found = {dig(stat, 'stat', 'name'): number(stat.get('base_stat')) for stat in items(data, 'stats')}
+
+    return None if any(found.get(key) is None for key in d.stat_keys) else [found[key] for key in d.stat_keys]
+
+
 def stat_block(data: dict) -> str | None:
     '''Returns a Pokemon's base stats as lines of "name, number, bar" with the total underneath.
     Returns None unless all six stats are there, since a partial total would be wrong.'''
 
-    found = {dig(stat, 'stat', 'name'): number(stat.get('base_stat')) for stat in items(data, 'stats')}
-
-    if any(found.get(key) is None for key in d.stat_keys): return None
+    values = stats(data)
+    if values is None: return None
 
     width = max(len(name) for name in formatters.stat_names)
-    lines = [f"{name:<{width}} {found[key]:>3} {stat_bar(found[key])}" for name, key in zip(formatters.stat_names, d.stat_keys)]
-    lines.append(f"{'BST':<{width}} {sum(found[key] for key in d.stat_keys):>3}")
+    lines = [f"{name:<{width}} {value:>3} {stat_bar(value)}" for name, value in zip(formatters.stat_names, values)]
+    lines.append(f"{'BST':<{width}} {sum(values):>3}")
 
     return "\n".join(lines)
 

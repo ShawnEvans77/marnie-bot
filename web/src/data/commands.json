@@ -23,6 +23,14 @@
           ]
         },
         {
+          "name": "compare",
+          "arguments": "{pokemon}, {pokemon}",
+          "description": "two pokemon side by side, like ``!compare garchomp, dragonite``.",
+          "examples": [
+            "!compare garchomp, dragonite"
+          ]
+        },
+        {
           "name": "weak",
           "arguments": "{type or pokemon}",
           "description": "weaknesses, resistances, and immunities of a type or a pokemon. for two types, split them with a slash or a comma, like ``!weak fire/water``.",
@@ -47,6 +55,15 @@
             "!ds fire, ou",
             "!ds water, spe > 100",
             "!ds !fire, roost | recover"
+          ]
+        },
+        {
+          "name": "ms",
+          "arguments": "{terms...}",
+          "description": "like ``!ds``, but for moves. search by type, category, power, accuracy, pp, priority, flag, status, or who learns it, like ``!ms fire, bp > 100`` or ``!ms snom, special``.",
+          "examples": [
+            "!ms fire, bp > 100",
+            "!ms snom, special"
           ]
         },
         {

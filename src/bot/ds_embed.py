@@ -17,10 +17,10 @@ HINT_SERVER = "want every result? add ``all`` to your search and i'll dm you the
 HINT_DM = "want every result? add ``all`` to your search! <3"
 
 
-def title(query: str, count: int) -> str:
-    '''The search and how many Pokemon it found, like "!ds fire (76 results)".'''
+def title(query: str, count: int, name: str = "ds") -> str:
+    '''The search and how many results it found, like "!ds fire (76 results)".'''
 
-    start = f"{command.prefix}ds "
+    start = f"{command.prefix}{name} "
     end = f" ({count} result{'' if count == 1 else 's'})"
     shown = discord.utils.escape_markdown(" ".join(query.split()))
 

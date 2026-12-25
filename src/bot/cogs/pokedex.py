@@ -1,7 +1,7 @@
 from discord.ext import commands
-from .. import dex_embed, ds_embed
+from .. import compare_embed, dex_embed, ds_embed, ms_embed
 from ..helpers import send_text
-from ...utils import dexsearch, game_lists, learn, lookups
+from ...utils import compare, dex, dexsearch, game_lists, learn, lookups, movesearch
 import discord, asyncio, io, aiohttp
 
 NO_MENTIONS = discord.AllowedMentions.none()
@@ -15,7 +15,7 @@ async def lookup(function, *args):
 
 
 class Pokedex(commands.Cog):
-    '''Pokemon lookups: !dt, !dex, !weak, !learn, !ds, sprites, and art.'''
+    '''Pokemon lookups: !dt, !dex, !compare, !weak, !learn, !ds, !ms, sprites, and art.'''
 
     def __init__(self, bot: commands.Bot):
         self.session = None
@@ -24,9 +24,18 @@ class Pokedex(commands.Cog):
         if self.session is not None:
             await self.session.close()
 
+    async def download(self, url: str) -> bytes:
+        '''Downloads a picture. Every download shares one session, made on the first one.'''
+
+        if self.session is None:
+            self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
+
+        async with self.session.get(url) as response:
+            response.raise_for_status()
+            return await response.read()
+
     async def send_picture(self, ctx, answer, shiny: bool = False):
-        '''Downloads and sends a fetched picture, or sends Marnie's message if there was no picture.
-        Every download shares one session, made on the first one.'''
+        '''Downloads and sends a fetched picture, or sends Marnie's message if there was no picture.'''
 
         if isinstance(answer, str):
             await ctx.send(answer)
@@ -34,13 +43,8 @@ class Pokedex(commands.Cog):
 
         url, pokemon = answer
 
-        if self.session is None:
-            self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15))
-
         try:
-            async with self.session.get(url) as response:
-                response.raise_for_status()
-                picture = await response.read()
+            picture = await self.download(url)
         except (aiohttp.ClientError, asyncio.TimeoutError):
             await ctx.send("sorry, i couldn't download that picture right now... try again in a bit?")
             return
@@ -72,6 +76,49 @@ class Pokedex(commands.Cog):
             await ctx.send(entry.note, embed=dex_embed.build_embed(entry))
             for other in entry.also: await ctx.send(embed=dex_embed.build_embed(other))
 
+    async def draw_both(self, entries: tuple[dex.DexEntry, dex.DexEntry]) -> bytes | None:
+        '''Draws two Pokemon side by side. Returns None if either has no picture or it can't be
+        downloaded, since !compare is still useful without it.'''
+
+        urls = [dex.art_url(entry.data) or dex.sprite_url(entry.data) for entry in entries]
+        if not all(urls): return None
+
+        try:
+            pictures = await asyncio.gather(*(self.download(url) for url in urls))
+            return await asyncio.to_thread(compare.draw, *pictures, compare_embed.colors(*entries))
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+            return None
+
+    @commands.command(name="compare")
+    async def compare_pokemon(self, ctx, *, query: str = None):
+        if query is None:
+            await ctx.send("how can i compare **nothing**?\n\nyou have to send two pokemon to ``!compare``, silly!\n\nremember, if you wanna use ``!compare``, you type ``!compare`` then two pokemon, split with a comma. for example: ``!compare garchomp, dragonite``.")
+            return
+
+        names = compare.split_names(query)
+
+        if len(names) != 2:
+            count = "only **one**" if len(names) == 1 else f"**{len(names)}**"
+            await ctx.send(f"i compare **two** pokemon at a time, but you sent {count}... split them with a comma, like ``!compare garchomp, dragonite``!")
+            return
+
+        entries = await lookup(lookups.fetcher.compare, *names)
+
+        if isinstance(entries, str):
+            await ctx.send(entries, allowed_mentions=NO_MENTIONS)
+            return
+
+        note = "\n".join(entry.note for entry in entries if entry.note) or None
+        permissions = ctx.channel.permissions_for(ctx.me)
+
+        if not permissions.embed_links:
+            await send_text(ctx, "\n\n".join(part for part in (note, compare_embed.build_text(*entries)) if part))
+            return
+
+        picture = await self.draw_both(entries) if permissions.attach_files else None
+        files = {"file": discord.File(io.BytesIO(picture), compare_embed.PICTURE_NAME)} if picture else {}
+        await ctx.send(note, embed=compare_embed.build_embed(*entries, picture=picture is not None), allowed_mentions=NO_MENTIONS, **files)
+
     @commands.command()
     async def weak(self, ctx, *, query: str = None):
         if query is not None:
@@ -89,15 +136,31 @@ class Pokedex(commands.Cog):
 
     @commands.command()
     async def ds(self, ctx, *, query: str = None):
-        '''Searches for Pokemon like Showdown's /dexsearch. Long lists are cut short. "all" shows every
-        result: in a DM it's sent right there, and in a server it's sent to the person's DMs.'''
+        '''Searches for Pokemon like Showdown's /dexsearch.'''
 
         if query is None:
             await ctx.send("what pokemon do you want me to **search** for, silly?\n\nremember, if you wanna use ``!ds``, you type ``!ds`` then what you're looking for, split with commas. for example: ``!ds fire, ou`` or ``!ds water, spe > 100``. add ``all`` and i'll send you every result!")
             return
 
+        await self.search(ctx, query, dexsearch.dexsearch, ds_embed)
+
+    @commands.command()
+    async def ms(self, ctx, *, query: str = None):
+        '''Searches for moves like Showdown's /movesearch.'''
+
+        if query is None:
+            await ctx.send("what moves do you want me to **search** for, silly?\n\nremember, if you wanna use ``!ms``, you type ``!ms`` then what you're looking for, split with commas. for example: ``!ms fire, bp > 100`` or ``!ms garchomp, physical``. add ``all`` and i'll send you every result!")
+            return
+
+        await self.search(ctx, query, movesearch.movesearch, ms_embed)
+
+    async def search(self, ctx, query: str, find, look):
+        '''Runs a !ds or !ms search and sends what it finds. find does the search, and look is the module
+        with its embeds. Long lists are cut short. "all" shows every result: in a DM it's sent right
+        there, and in a server it's sent to the person's DMs.'''
+
         try:
-            result = await asyncio.to_thread(dexsearch.dexsearch, query)
+            result = await asyncio.to_thread(find, query)
         except dexsearch.SearchError as error:
             await ctx.send(str(error), allowed_mentions=NO_MENTIONS)
             return
@@ -106,7 +169,7 @@ class Pokedex(commands.Cog):
 
         if result.show_all and not in_dm:
             try:
-                for embed in ds_embed.build_embeds(query, result, full=True, in_dm=True):
+                for embed in look.build_embeds(query, result, full=True, in_dm=True):
                     await ctx.author.send(embed=embed)
             except discord.Forbidden:
                 await ctx.send("i tried to dm you, but i couldn't... can you open your dms for me? <3")
@@ -115,10 +178,10 @@ class Pokedex(commands.Cog):
             return
 
         if not in_dm and not ctx.channel.permissions_for(ctx.me).embed_links:
-            await ctx.send(ds_embed.build_text(query, result, in_dm), allowed_mentions=NO_MENTIONS)
+            await ctx.send(look.build_text(query, result, in_dm), allowed_mentions=NO_MENTIONS)
             return
 
-        for embed in ds_embed.build_embeds(query, result, full=result.show_all, in_dm=in_dm):
+        for embed in look.build_embeds(query, result, full=result.show_all, in_dm=in_dm):
             await ctx.send(embed=embed)
 
     @commands.command()
