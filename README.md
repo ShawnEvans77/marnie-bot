@@ -32,7 +32,11 @@ If you'd rather skip the website, [this link adds her to your server directly](h
 
 ### Running her yourself
 
-If you desire to self-host and customize her to your liking, first get the code:
+If you desire to self-host and customize her to your liking, [her website](https://marnie-bot.onrender.com/#self-host) has the short version of these steps, with buttons to copy each one:
+
+<img src="docs/website-self-host.webp" alt="The website's Host her yourself section, with steps to get the code, add your keys, and run her, next to a picture of Marnie and Morpeko on a hot pink floor" width="100%">
+
+First, get the code:
 
 ```
 git clone https://github.com/ShawnEvans77/marnie-bot.git
@@ -152,6 +156,10 @@ And !wtp starts a round of Who's That Pokemon. She shows the picture on the left
 <img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="100%">
 
 ## Commands
+
+You can search her commands on [her website](https://marnie-bot.onrender.com/#commands), and click an example to copy it:
+
+<img src="docs/website-commands.webp" alt="The website's command list, with a search for 'mute' that found !muted, !mutecount, and !topmute" width="100%">
 
 All of her commands are as follows, in the same order as !help:
 
@@ -301,7 +309,7 @@ Past commands, including questions, are saved in a file named .marnie_repl_histo
 Marnie has a [website](https://marnie-bot.onrender.com). It's one page with her invite link, her live status, a demo you can click through, her command list, and the steps to host her. It has two parts:
 
 * A Flask API in [src/servers/web_server.py](src/servers/web_server.py). It runs in its own thread inside the bot's process and only reads what the bot already has in memory. It never calls Discord, and it returns totals, never the names of servers or people. It listens on port 8080.
-* A React site in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep. It checks on her every 20 seconds while its tab is open.
+* A React site in [web/](web), built with Vite, TypeScript and Tailwind. It is a static site hosted apart from the bot, so it loads even when she's asleep.
 
 | Route | What it returns |
 | --- | --- |
