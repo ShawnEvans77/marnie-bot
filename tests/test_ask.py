@@ -291,6 +291,17 @@ def test_a_question_for_review_is_only_answered():
     assert prompt.endswith(persona.lengths["review_question"])
 
 
+@pytest.mark.parametrize("name, query", [
+    ("settle", None), ("settle", "is ash right?"), ("review", None), ("review", "is ash's link any good?"),
+])
+def test_settle_and_review_check_links_used_as_proof(name, query):
+    cog, messages = make_cog(response("ok"))
+
+    run(cog, FakeAskCtx(history=[message(ASH, "a"), message(GARY, "b")]), name, query)
+
+    assert prompt_of(messages).count(persona.sources) == 1
+
+
 def test_chat_commands_explain_the_reply_quotes():
     for name, query in (("settle", None), ("settle", "is ash right?"), ("review", None)):
         cog, messages = make_cog(response("ok"))
