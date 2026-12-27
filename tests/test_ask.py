@@ -11,6 +11,7 @@ import discord
 import pytest
 from discord.ext import commands
 from PIL import Image
+from yarl import URL
 
 from src.bot.cogs.ask import REPLY_PING, Ask, answer_text, length_for
 from src.constants.api import claude
@@ -1604,8 +1605,9 @@ class FakeBot:
         self.downloads = []
         self.waits = 0
 
-    async def get_from_cdn(self, url: str) -> bytes:
-        self.downloads.append(url)
+    async def get_from_cdn(self, url) -> bytes:
+        # The address that would really be requested. aiohttp rewrites one that's given as text.
+        self.downloads.append(str(URL(url)))
         if isinstance(self.photo, Exception):
             raise self.photo
         return self.photo
@@ -1670,7 +1672,7 @@ def test_comment_works_on_a_link_without_a_photo():
     assert "ash: [link preview: Ash (@ash): i caught a snom **💬 520 🔁 204**]\n</message>" in prompt_of(messages)
 
 
-def test_a_photo_that_wont_download_leaves_the_words():
+def test_a_photo_that_wont_download_leaves_the_words(caplog):
     cog, messages = make_link_cog(response("ok"), UNAVAILABLE)
     ctx = FakeAskCtx(content=f"!ask {X_LINK}", embeds=[x_post()])
 
@@ -1680,6 +1682,8 @@ def test_a_photo_that_wont_download_leaves_the_words():
     note, prompt = messages.calls[0]["messages"][0]["content"]
     assert note["text"] == f"image from a link sent by ash: {persona.image_unopened}"
     assert "i caught a snom" in prompt["text"]
+    assert "couldn't download an image: DiscordServerError, status 503" in caplog.text
+    assert "discordapp" not in caplog.text
 
 
 def test_a_huge_linked_file_is_not_opened(monkeypatch):

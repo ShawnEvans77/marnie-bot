@@ -76,7 +76,9 @@ class FakeAttachment:
 
 
 X_LINK = "https://fixupx.com/snom/status/1"
-PHOTO = "https://images-ext-1.discordapp.net/external/abc/https/pbs.twimg.com/media/snom.jpg"
+
+# Discord's copy of https://pbs.twimg.com/media/snom.jpg?name=orig, written the way Discord writes it.
+PHOTO = "https://images-ext-1.discordapp.net/external/abc/%3Fname%3Dorig/https/pbs.twimg.com/media/snom.jpg"
 
 
 def x_post(description="i caught a snom", photo: str | None = PHOTO, **fields) -> discord.Embed:
@@ -88,7 +90,7 @@ def x_post(description="i caught a snom", photo: str | None = PHOTO, **fields) -
     }
     if photo:
         data["image"] = {
-            "url": "https://pbs.twimg.com/media/snom.jpg", "proxy_url": photo, "width": 1200, "height": 800,
+            "url": "https://pbs.twimg.com/media/snom.jpg?name=orig", "proxy_url": photo, "width": 1200, "height": 800,
             "content_type": "image/jpeg", "flags": 0,
         }
     return discord.Embed.from_dict({**data, **fields})

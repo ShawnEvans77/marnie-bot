@@ -3,6 +3,7 @@ from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils, images, previews
 from ...utils.text import duration, shorten
+from yarl import URL
 import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
 
 log = logging.getLogger(__name__)
@@ -528,11 +529,13 @@ class Ask(commands.Cog):
         try:
             async with asyncio.timeout(claude.image_seconds):
                 if isinstance(image, images.LinkedImage):
-                    data = await self.bot.http.get_from_cdn(image.url)
+                    # The address is signed, so it only works exactly as Discord wrote it. As plain text,
+                    # aiohttp would tidy it first, and Discord would answer 401.
+                    data = await self.bot.http.get_from_cdn(URL(image.url, encoded=True))
                 else:
                     data = await image.read()
         except READ_ERRORS as error:
-            log.warning("couldn't download an image: %s", type(error).__name__)
+            log.warning("couldn't download an image: %s, status %s", type(error).__name__, getattr(error, "status", None))
             raise images.ImageError("i couldn't download that image... try again in a bit?") from error
 
         if len(data) > claude.image_max_bytes:
