@@ -22,7 +22,8 @@ max_tokens = {
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups.
+# Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups,
+# and about $1 more if every answer also looked at as many images as it may.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -77,5 +78,38 @@ history_max_message_characters = 400
 member_list_max = 100
 
 # In a server, every AI command may look up members (usernames, nicknames, ids) when it
-# needs to know who someone is. Each lookup is one more request, usually about a cent.
+# needs to know who someone is, and any of them may open an image from the chat. Each time
+# is one more request, usually about a cent, and this is the most of them per answer.
 max_lookups = 2
+
+# The most images one answer may look at. An image attached to the command, or to the message it
+# replies to, is sent right away. The rest of the chat's images are only opened if Claude asks to.
+# A plain !review can't open any, because a channel full of memes would cost too much.
+max_images = {
+    "ask": 1,
+    "explain": 1,
+    "comment": 1,
+    "settle": 2,
+    "review": 0,
+    "review_question": 2,
+}
+
+# Images are shrunk until their long side is this many pixels, which makes most of them cost about
+# 0.3 cents. In a test on 2026-12-27, Opus 5.6 still read everything in tweets, code, tables, and
+# diagrams at 1000, but at 768 it got a third of the code from a 1440p screen wrong.
+image_long_side = 1000
+
+# A long screenshot stops shrinking when its short side gets this small, so its text stays readable.
+# The API shrinks anything longer than the max side by itself. No image costs more than about 0.6 cents.
+image_short_side = 460
+image_max_side = 2576
+
+# Bigger files aren't downloaded, and images with more pixels aren't opened. Render's free server has
+# 512 MB of memory, she uses about 210 of it, and opening a WebP this big takes about 200 more. A JPEG
+# can be read at a smaller size, so it may have more pixels, like the 48 million of a phone photo.
+image_max_bytes = 20_000_000
+image_max_pixels = 12_500_000
+image_max_jpeg_pixels = 50_000_000
+
+# How long downloading an image may take.
+image_seconds = 15

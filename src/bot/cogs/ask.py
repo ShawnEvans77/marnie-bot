@@ -1,9 +1,9 @@
 from discord.ext import commands
 from ...constants.api import claude
 from ...constants.output import command, persona
-from ...utils import ask as ask_utils
+from ...utils import ask as ask_utils, images
 from ...utils.text import duration
-import discord, aiohttp, asyncio, datetime, logging, os, sys
+import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
 
 log = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ SOMETHING_WRONG = "something went wrong on my end... try again in a bit?"
 # Replies ping the person who used the command, and nobody else, even if the text names someone.
 REPLY_PING = discord.AllowedMentions(everyone=False, users=False, roles=False, replied_user=True)
 
-# What reading messages from Discord can raise.
+# What reading messages and images from Discord can raise. A timeout is an OSError too.
 READ_ERRORS = (discord.HTTPException, aiohttp.ClientError, OSError)
 
 # Server-side fallback: if the model declines a request for policy reasons,
@@ -28,6 +28,18 @@ LOOKUP_TOOL = {
         "type": "object",
         "properties": {"name": {"type": "string", "description": persona.lookup_name_description}},
         "required": ["name"],
+        "additionalProperties": False,
+    },
+}
+
+IMAGE_TOOL = {
+    "name": "view_image",
+    "description": persona.view_image_description,
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"number": {"type": "integer", "description": persona.view_image_number_description}},
+        "required": ["number"],
         "additionalProperties": False,
     },
 }
@@ -88,13 +100,19 @@ def error_message(error: Exception) -> str:
     return SOMETHING_WRONG
 
 
+def kind_of(mode: str, request: str | None) -> str:
+    '''"review_question" for a !review that asks something, and the command itself for everything else.'''
+
+    if mode == "review" and request and not ask_utils.only_asks_for_length(request):
+        return "review_question"
+    return mode
+
+
 def length_for(mode: str, request: str | None) -> str:
     '''How long the answer should be. A shorter length the person asked for replaces the usual one,
     so Claude never sees two lengths that disagree.'''
 
-    if mode == "review" and request and not ask_utils.only_asks_for_length(request):
-        mode = "review_question"
-
+    mode = kind_of(mode, request)
     count = ask_utils.sentences_asked_for(request)
     if count is None or not 1 <= count <= persona.most_sentences[mode]:
         return persona.lengths[mode]
@@ -102,12 +120,22 @@ def length_for(mode: str, request: str | None) -> str:
     return persona.exact_length.format(count=f"{count} sentence{'s' if count != 1 else ''}")
 
 
-def transcript_of(history, **options) -> str | None:
-    '''The recent chat as text for !settle and !review, kept within the limits in claude.py.'''
+def transcript_of(history, **options) -> tuple[str | None, dict]:
+    '''The recent chat as text for !settle and !review, kept within the limits in claude.py, and its images
+    by number.'''
 
-    return ask_utils.chat_transcript(
-        history, command.prefix, claude.history_max_characters, claude.history_max_message_characters, **options,
+    chat_images = {}
+    transcript = ask_utils.chat_transcript(
+        history, command.prefix, claude.history_max_characters, claude.history_max_message_characters,
+        images=chat_images, **options,
     )
+    return transcript, chat_images
+
+
+def images_sent(*messages) -> list[tuple]:
+    '''Every image attached to these messages, with the message it's in. A message can be None.'''
+
+    return [(message, image) for message in messages if message is not None for image in images.images_in(message)]
 
 
 async def say(ctx, content: str):
@@ -129,6 +157,7 @@ class Ask(commands.Cog):
         self.bot = bot
         self.client = client
         self.client_lock = asyncio.Lock()
+        self.image_lock = asyncio.Lock()
         self.limits = {
             group: ask_utils.UsageLimits(
                 limit["cooldown_seconds"], limit["per_user"], limit["total"], claude.command_limits, claude.no_cooldown,
@@ -167,13 +196,18 @@ class Ask(commands.Cog):
     @commands.command()
     async def comment(self, ctx, *, question: str = None):
         original = await self.replied_to(ctx)
-        if original is None:
-            await say(ctx, f"reply to a message with ``{command.prefix}comment`` and i'll tell you what i think of it <3")
-            return
+        sent = images_sent(original, ctx.message)
 
-        quoted = ask_utils.quoted_message(original, claude.replied_max_characters)
-        if not quoted:
-            await say(ctx, "that message has no words for me to read...")
+        if original is not None:
+            quoted = ask_utils.quoted_message(original, claude.replied_max_characters)
+            if not quoted:
+                await say(ctx, "that message has no words or images for me to look at...")
+                return
+        elif sent or self.cant_see(ctx):
+            # The image on the command is what to comment on. ready() turns down a file she can't see.
+            quoted = f"<message>\n{ask_utils.name_of(ctx.author)}: [image]\n</message>"
+        else:
+            await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image, and i'll tell you what i think of it <3")
             return
 
         if await self.too_long(ctx, question or ""):
@@ -182,11 +216,12 @@ class Ask(commands.Cog):
         if not await self.ready(ctx, "comment"):
             return
 
-        parts = [await self.context(ctx, original), persona.comment_instructions, quoted]
+        chat, chat_images = await self.context(ctx, original)
+        parts = [chat, persona.comment_instructions, quoted]
         if question and question.strip():
             parts.append(f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}")
 
-        await self.reply(ctx, "\n\n".join(filter(None, parts)), "comment", question)
+        await self.reply(ctx, "\n\n".join(filter(None, parts)), "comment", question, sent, chat_images)
 
     async def replied_to(self, ctx):
         '''The message the command replies to, or None if it isn't a reply or the message is gone.'''
@@ -209,8 +244,9 @@ class Ask(commands.Cog):
         except READ_ERRORS:
             return None
 
-    async def context(self, ctx, replied=None) -> str:
-        '''The chat around the message the command replies to, or before the command, for the prompt.
+    async def context(self, ctx, replied=None) -> tuple[str, dict]:
+        '''The chat around the message the command replies to, or before the command, for the prompt, and
+        its images by number.
 
         It only helps Claude follow along, so it's empty when nobody talked or Marnie can't read the chat.'''
 
@@ -227,17 +263,18 @@ class Ask(commands.Cog):
             )]
         except READ_ERRORS as error:
             log.warning("answering without the chat, because it couldn't be read: %s", type(error).__name__)
-            return ""
+            return "", {}
 
+        chat_images = {}
         transcript = ask_utils.chat_transcript(
             history[::-1], None, claude.context_max_characters, claude.context_max_message_characters,
-            me=ctx.me, replied=replied,
+            me=ctx.me, replied=replied, images=chat_images,
         )
         if transcript is None:
-            return ""
+            return "", {}
 
         instructions = persona.context_instructions.format(asker=ask_utils.name_of(ctx.author))
-        return f"{instructions}\n\n<chat>\n{transcript}\n</chat>"
+        return f"{instructions}\n\n<chat>\n{transcript}\n</chat>", chat_images
 
     @commands.command()
     async def settle(self, ctx, *, query: str = None):
@@ -245,9 +282,13 @@ class Ask(commands.Cog):
             await say(ctx, "i can only settle arguments inside a server, silly!")
             return
 
+        sent = images_sent(ctx.message, await self.replied_to(ctx))
+        if sent:
+            query = ask_utils.request_with_image(query, persona.only_an_image["settle"])
+
         pinged = ask_utils.pinged_people(query, ctx.message.mentions, ctx.me.id)
         if ask_utils.has_words(query) and not ask_utils.only_asks_for_length(query):
-            await self.settle_described(ctx, query, pinged)
+            await self.settle_described(ctx, query, pinged, sent)
             return
 
         people = self.people_to_settle(ctx, pinged)
@@ -258,7 +299,7 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = transcript_of(history, people=people, min_people=2)
+        transcript, chat_images = transcript_of(history, people=people, min_people=2)
         if transcript is None:
             self.refund(ctx, "settle")
             if people:
@@ -274,10 +315,11 @@ class Ask(commands.Cog):
             prompt += "\n\n" + persona.settle_focus.format(names=names)
         prompt += f"\n\n<chat>\n{transcript}\n</chat>"
 
-        await self.reply(ctx, prompt, "settle", query)
+        await self.reply(ctx, prompt, "settle", query, [], chat_images)
 
-    async def settle_described(self, ctx, query: str, pinged: list):
-        '''Settles an argument described in words, or between people named without pinging them.
+    async def settle_described(self, ctx, query: str, pinged: list, sent: list):
+        '''Settles an argument described in words or shown in an image, or between people named without
+        pinging them.
 
         Claude works out who is meant, from the member list and the recent chat. The people don't
         need to have talked recently, because the description may be all there is.'''
@@ -289,7 +331,7 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = transcript_of(history)
+        transcript, chat_images = transcript_of(history)
 
         prompt = persona.settle_described_instructions.format(asker=ask_utils.name_of(ctx.author))
         if pinged:
@@ -298,7 +340,7 @@ class Ask(commands.Cog):
         prompt += self.request_and_members(ctx, query)
         prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
 
-        await self.reply(ctx, prompt, "settle", query)
+        await self.reply(ctx, prompt, "settle", query, sent, chat_images)
 
     @commands.command()
     async def review(self, ctx, *, query: str = None):
@@ -307,6 +349,10 @@ class Ask(commands.Cog):
             return
 
         query = (query or "").strip()
+        sent = images_sent(ctx.message, await self.replied_to(ctx))
+        if sent:
+            query = ask_utils.request_with_image(query, persona.only_an_image["review"])
+
         if await self.too_long(ctx, query) or not await self.ready(ctx, "review"):
             return
 
@@ -314,19 +360,19 @@ class Ask(commands.Cog):
         if history is None:
             return
 
-        transcript = transcript_of(history)
-        if transcript is None:
+        transcript, chat_images = transcript_of(history)
+        if transcript is None and not sent:
             self.refund(ctx, "review")
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
-        if query and not ask_utils.only_asks_for_length(query):
+        if kind_of("review", query) == "review_question":
             prompt = persona.review_question_instructions.format(asker=ask_utils.name_of(ctx.author))
             prompt += self.request_and_members(ctx, query)
         else:
             prompt = persona.review_instructions
-        prompt += f"\n\n<chat>\n{transcript}\n</chat>"
-        await self.reply(ctx, prompt, "review", query)
+        prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
+        await self.reply(ctx, prompt, "review", query, sent, chat_images)
 
     def request_and_members(self, ctx, query: str) -> str:
         '''What the person typed after the command, and who is in the server, for the prompt.'''
@@ -374,25 +420,42 @@ class Ask(commands.Cog):
         return people[:2] if len(people) >= 2 else None
 
     async def answer_question(self, ctx, question: str | None, mode: str):
-        if not question or not question.strip():
+        replied = await self.replied_to(ctx)
+        sent = images_sent(ctx.message, replied)
+        question = (question or "").strip()
+        if sent and not ask_utils.has_words(question):
+            question = f"{persona.only_an_image[mode]} {question}".strip()
+
+        # Someone who only sent a file she can't see hears about that instead, from ready().
+        if not question and not self.cant_see(ctx):
             await say(ctx, f"ask me something! like ``{command.prefix}{mode} why is the sky blue?``")
             return
 
         if await self.too_long(ctx, question) or not await self.ready(ctx, mode):
             return
 
-        replied = await self.replied_to(ctx)
         quoted = ask_utils.quoted_message(replied, claude.replied_max_characters) if replied is not None else ""
 
-        parts = [await self.context(ctx, replied)]
+        chat, chat_images = await self.context(ctx, replied)
+        parts = [chat]
         if quoted:
             parts += [persona.replying_instructions.format(asker=ask_utils.name_of(ctx.author)), quoted]
-        parts.append(ask_utils.pings_to_names(question.strip(), ctx.message.mentions))
+        parts.append(ask_utils.pings_to_names(question, ctx.message.mentions))
 
-        await self.reply(ctx, "\n\n".join(filter(None, parts)), mode, question)
+        await self.reply(ctx, "\n\n".join(filter(None, parts)), mode, question, sent, chat_images)
+
+    def cant_see(self, ctx) -> bool:
+        '''True when the files attached to the command have no image that Claude can see.'''
+
+        return bool(getattr(ctx.message, "attachments", None)) and not images.images_in(ctx.message)
 
     async def ready(self, ctx, mode: str) -> bool:
-        '''Checks the key and the limits, and counts the use. Tells the person when they have to wait.'''
+        '''Checks the attached files, the key, and the limits, and counts the use. Tells the person what's wrong
+        or when they have to wait.'''
+
+        if self.cant_see(ctx):
+            await say(ctx, "i can only look at png, jpg, webp, and gif images... that one's something else")
+            return False
 
         if await self.get_client() is None:
             await say(ctx, "i'm not set up to answer questions yet... the owner needs to add an api key 🖤")
@@ -424,23 +487,92 @@ class Ask(commands.Cog):
         limits.use(ctx.author.id, mode)
         return True
 
-    async def answer(self, ctx, prompt: str, mode: str, request: str | None = None):
-        '''Claude's final response. In a server, Claude may look up members first if it needs to.'''
+    async def image_block(self, image) -> dict:
+        '''Downloads an image and shrinks it, for the prompt. Raises an ImageError if it can't.'''
+
+        if image.size > claude.image_max_bytes:
+            raise images.ImageError(images.TOO_BIG)
+
+        try:
+            async with asyncio.timeout(claude.image_seconds):
+                data = await image.read()
+        except READ_ERRORS as error:
+            log.warning("couldn't download an image: %s", type(error).__name__)
+            raise images.ImageError("i couldn't download that image... try again in a bit?") from error
+
+        # One at a time, because an open image takes a lot of memory.
+        async with self.image_lock:
+            data = await asyncio.to_thread(images.shrink, data)
+
+        return {
+            "type": "image",
+            "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(data).decode()},
+        }
+
+    async def sent_blocks(self, ctx, sent: list, chat_images: dict, limit: int) -> list[dict]:
+        '''The images sent with a command, each with a line saying whose it is. The ones that are also in
+        the chat keep their number from there.
+
+        When none of them can be used, this raises an ImageError, unless they're all in a replied message
+        that also has words. Then the question may be about those, so Claude is only told.'''
+
+        numbers = {image.id: number for number, image in chat_images.items()}
+        blocks = []
+        opened = False
+        problem = None
+
+        for message, image in sent[:limit]:
+            name = f"[image {numbers[image.id]}]" if image.id in numbers else "image"
+            label = f"{name} sent by {ask_utils.name_of(message.author)}"
+            try:
+                blocks += [{"type": "text", "text": f"{label}:"}, await self.image_block(image)]
+                opened = True
+            except images.ImageError as error:
+                blocks.append({"type": "text", "text": f"{label}: {persona.image_unopened}"})
+                if message is ctx.message or not ask_utils.words_of(message):
+                    problem = error
+
+        if problem is not None and not opened:
+            raise problem
+
+        if len(sent) > limit:
+            blocks.append({"type": "text", "text": persona.images_left_out.format(count=len(sent) - limit, limit=limit)})
+
+        return blocks
+
+    async def answer(self, ctx, prompt: str, mode: str, request: str | None, sent: list, chat_images: dict):
+        '''Claude's final response. Claude may look up members (in a server) or open images from the chat
+        first if it needs to.'''
+
+        limit = claude.max_images[kind_of(mode, request)]
+        content = f"{prompt}\n\n{length_for(mode, request)}"
+        if sent:
+            content = [*await self.sent_blocks(ctx, sent, chat_images, limit), {"type": "text", "text": content}]
+
+        sent_ids = {image.id for _, image in sent[:limit]}
+        unopened = {number: image for number, image in chat_images.items() if image.id not in sent_ids}
+        images_left = limit - len(sent_ids)
 
         asker = persona.asker.format(
             name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id,
         )
         system = [persona.personality, persona.length_requests, persona.reply_format, asker]
-        options = {}
+        tools = []
         if ctx.guild is not None:
             system.append(persona.lookup)
-            options["tools"] = [LOOKUP_TOOL]
+            tools.append(LOOKUP_TOOL)
+        if sent or chat_images:
+            system.append(persona.images)
+        if unopened and images_left > 0:
+            system.append(persona.view_image)
+            tools.append(IMAGE_TOOL)
 
-        messages = [{"role": "user", "content": f"{prompt}\n\n{length_for(mode, request)}"}]
+        options = {"tools": tools} if tools else {}
+        messages = [{"role": "user", "content": content}]
         lookups = 0
 
         while True:
-            if options and lookups == claude.max_lookups:
+            if tools and lookups == claude.max_lookups:
                 options["tool_choice"] = {"type": "none"}
 
             response = await self.client.beta.messages.create(
@@ -456,16 +588,25 @@ class Ask(commands.Cog):
             # How much each request really costs, without anything people typed.
             log.info("%s used %d input and %d output tokens", mode, response.usage.input_tokens, response.usage.output_tokens)
 
-            # A lookup that came out malformed. The rest of the response can be cut off, so none of it
+            # A tool call that came out malformed. The rest of the response can be cut off, so none of it
             # is used. Raising here gives the person their use back.
             if response.stop_reason == "schema_enforcement_failed":
-                raise RuntimeError("Claude's member lookup didn't match its schema")
+                raise RuntimeError("Claude's tool call didn't match its schema")
 
             if response.stop_reason != "tool_use" or lookups == claude.max_lookups:
                 return response
 
             lookups += 1
-            results = [self.run_lookup(ctx, block) for block in response.content if block.type == "tool_use"]
+            results = []
+            for call in response.content:
+                if call.type != "tool_use":
+                    continue
+                if call.name == IMAGE_TOOL["name"]:
+                    results.append(await self.open_image(call, unopened if images_left > 0 else {}))
+                    images_left -= 1
+                else:
+                    results.append(self.run_lookup(ctx, call))
+
             messages = messages + [
                 {"role": "assistant", "content": response.content},
                 {"role": "user", "content": results},
@@ -481,14 +622,33 @@ class Ask(commands.Cog):
 
         return {**result, "content": ask_utils.look_up_members(ctx.guild.members, name, claude.member_list_max)}
 
-    async def reply(self, ctx, prompt: str, mode: str, request: str | None = None):
+    async def open_image(self, call, chat_images: dict) -> dict:
+        '''Answers Claude's request to see an image from the chat.'''
+
+        result = {"type": "tool_result", "tool_use_id": call.id}
+        number = call.input.get("number") if isinstance(call.input, dict) else None
+        image = chat_images.get(number) if isinstance(number, int) else None
+        if image is None:
+            return {**result, "content": "you can't open that image. answer without it", "is_error": True}
+
+        try:
+            return {**result, "content": [await self.image_block(image)]}
+        except images.ImageError:
+            return {**result, "content": "that image couldn't be opened. answer without it", "is_error": True}
+
+    async def reply(self, ctx, prompt: str, mode: str, request: str | None, sent: list, chat_images: dict):
         '''Asks Claude and sends the answer, split into as many messages as it needs.
 
-        request is what the person typed after the command, which may ask for a length.'''
+        request is what the person typed after the command, which may ask for a length. sent holds the images
+        sent with the command, from images_sent, and chat_images the ones in the chat, by number.'''
 
         async with ctx.typing():
             try:
-                response = await self.answer(ctx, prompt, mode, request)
+                response = await self.answer(ctx, prompt, mode, request, sent, chat_images)
+            except images.ImageError as error:
+                self.refund(ctx, mode)
+                await say(ctx, str(error))
+                return
             except Exception as error:
                 self.refund(ctx, mode)
                 log.exception("%s failed", mode)

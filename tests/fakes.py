@@ -1,7 +1,10 @@
 '''Stand-ins for Discord that the tests share.'''
 
 import datetime
+from io import BytesIO
 from types import SimpleNamespace
+
+from PIL import Image
 
 
 class FakeTyping:
@@ -44,6 +47,31 @@ def freeze_time(monkeypatch, module, now: datetime.datetime):
             return now
 
     monkeypatch.setattr(module.datetime, "datetime", FrozenDatetime)
+
+
+def png(size=(50, 100), color=(0, 255, 0, 255)) -> bytes:
+    '''A picture of a single color.'''
+
+    output = BytesIO()
+    Image.new("RGBA", size, color).save(output, format="PNG")
+    return output.getvalue()
+
+
+class FakeAttachment:
+    '''A file attached to a message. data is what downloading it gives, or the error it raises.'''
+
+    def __init__(self, attachment_id: int, data=b"", content_type: str | None = "image/png", size: int = 0):
+        self.id = attachment_id
+        self.data = data
+        self.content_type = content_type
+        self.size = size
+        self.reads = 0
+
+    async def read(self) -> bytes:
+        self.reads += 1
+        if isinstance(self.data, Exception):
+            raise self.data
+        return self.data
 
 
 class FakeResponse:

@@ -12,7 +12,7 @@ from src.constants.output import dex as d
 from src.utils import compare, lookups
 from src.utils.dex import DexEntry
 from src.utils.fetcher import Fetcher
-from .fakes import FakeCtx, FakeResponse
+from .fakes import FakeCtx, FakeResponse, png
 from .test_dex import fields, fits_discord_limits
 
 RED, BLUE = 0xff0000, 0x0000ff
@@ -33,12 +33,6 @@ DRAGONITE = pokemon((91, 134, 95, 100, 100, 80), ("dragon", "flying"), (("inner-
 
 def entry(name: str, data: dict) -> DexEntry:
     return DexEntry(kind="pokemon", name=name, data=data)
-
-
-def png(size=(50, 100), color=(0, 255, 0, 255)) -> bytes:
-    output = BytesIO()
-    Image.new("RGBA", size, color).save(output, format="PNG")
-    return output.getvalue()
 
 
 @pytest.mark.parametrize("query, expected", [

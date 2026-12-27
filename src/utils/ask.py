@@ -1,5 +1,6 @@
 '''Helpers for Marnie's AI commands that don't need Discord or the API.'''
 
+from .images import images_in
 from .text import shorten
 import datetime, math, re, time
 
@@ -150,7 +151,7 @@ def reply_context(message, by_id: dict, max_characters: int) -> str:
     if getattr(original, "author", None) is None:
         return ""
 
-    quote = shorten(" ".join(words_of(original).split()), max_characters)
+    quote = with_images(shorten(" ".join(words_of(original).split()), max_characters), original)
     said = f': "{quote}"' if quote else ""
     return f" (replying to {name_of(original.author)}{said})"
 
@@ -165,15 +166,22 @@ def words_of(message) -> str:
     return pings_to_names(text, getattr(message, "mentions", ()))
 
 
-def quoted_message(message, max_characters: int) -> str:
-    '''The message a command replies to, for the prompt. Empty when it has no words.'''
+def with_images(words: str, message) -> str:
+    '''Adds an [image] for each image in a message to what it says.'''
 
-    words = shorten(words_of(message), max_characters)
+    return " ".join(filter(None, [words, *("[image]" for _ in images_in(message))]))
+
+
+def quoted_message(message, max_characters: int) -> str:
+    '''The message a command replies to, for the prompt. Empty when it has no words or images.'''
+
+    words = with_images(shorten(words_of(message), max_characters), message)
     return f"<message>\n{name_of(message.author)}: {words}\n</message>" if words else ""
 
 
 def chat_transcript(messages, prefix: str | None, max_characters: int, max_message_characters: int, people=None,
-                    min_people: int = 1, max_quote_characters: int = 80, me=None, replied=None) -> str | None:
+                    min_people: int = 1, max_quote_characters: int = 80, me=None, replied=None,
+                    images: dict | None = None) -> str | None:
     '''Builds the chat log the AI commands send, oldest first.
 
     messages are discord.py messages, oldest first. Bots, empty messages, and commands (which start with prefix)
@@ -185,11 +193,15 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
     With people (a list of members), only their messages are kept, and each of them must have said something.
     Without people, everyone's messages are kept, and at least min_people people must have talked.
     A Discord reply also shows who it answers and the start of that message.
+    With images (an empty dict), each image is marked like "[image 2]", and the ones in the finished log are
+    added to the dict by number.
     Returns None when there's nothing to send.'''
 
     allowed = None if people is None else {member.id for member in people}
     by_id = {getattr(message, "id", None): message for message in messages}
     lines = []
+    line_images = []
+    image_count = 0
     authors = set()
     middle = len(messages)
 
@@ -207,11 +219,18 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
             continue
 
         content = shorten(words_of(message), longest)
-        if not content or (prefix is not None and content.startswith(prefix)):
+        if prefix is not None and content.startswith(prefix):
+            continue
+
+        numbered = dict(enumerate(images_in(message), image_count + 1)) if images is not None else {}
+        content = " ".join(filter(None, [content, *(f"[image {number}]" for number in numbered)]))
+        if not content:
             continue
 
         speaker = f"{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
         lines.append(f"{speaker}: {content}".replace("\n", "\n  "))
+        line_images.append(numbered)
+        image_count += len(numbered)
         authors.add(author.id)
 
     if len(authors) < min_people or (allowed is not None and authors != allowed):
@@ -224,6 +243,10 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
         if used > max_characters:
             break
         kept.append(index)
+
+    if images is not None:
+        for index in sorted(kept):
+            images.update(line_images[index])
 
     return "\n".join(lines[index] for index in sorted(kept)) or None
 
@@ -281,6 +304,15 @@ def only_asks_for_length(text: str | None) -> bool:
 
     words = re.findall(r"\w+", SENTENCE_COUNT.sub(" ", text or "").lower())
     return bool((text or "").strip()) and all(word in LENGTH_WORDS for word in words)
+
+
+def request_with_image(text: str | None, only_an_image: str) -> str:
+    '''What someone typed with an image. If that doesn't say what they want, only_an_image goes in front.'''
+
+    text = (text or "").strip()
+    if has_words(text) and not only_asks_for_length(text):
+        return text
+    return f"{only_an_image} {text}".strip()
 
 
 def pings_to_names(text: str, mentions) -> str:
