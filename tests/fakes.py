@@ -66,6 +66,7 @@ class FakeAttachment:
         self.data = data
         self.content_type = content_type
         self.size = size
+        self.width = self.height = None
         self.reads = 0
 
     async def read(self) -> bytes:

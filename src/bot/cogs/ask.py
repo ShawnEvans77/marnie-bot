@@ -2,7 +2,7 @@ from discord.ext import commands
 from ...constants.api import claude
 from ...constants.output import command, persona
 from ...utils import ask as ask_utils, images, previews
-from ...utils.text import duration, shorten
+from ...utils.text import duration
 from yarl import URL
 import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
 
@@ -134,21 +134,51 @@ def transcript_of(history, **options) -> tuple[str | None, dict]:
 
 
 def images_sent(*messages) -> list[tuple]:
-    '''Every image attached to or linked in these messages, with the message it's in. A message can be None.'''
+    '''Every image attached to or linked in these messages, with the message it's in. A message can be None.
+    Attached ones come first, because only so many are looked at and a link has words too.'''
 
-    return [(message, image) for message in messages if message is not None for image in images.images_in(message)]
+    found = [(message, image) for message in messages if message is not None for image in images.images_in(message)]
+    return sorted(found, key=lambda pair: isinstance(pair[1], images.LinkedImage))
 
 
 def own_previews(ctx) -> str:
-    '''The previews of the links typed in a command, for the prompt.'''
+    '''The previews of the links typed in a command, for the prompt. Together they get as much room as a
+    replied message, split evenly, so a long one can't hide the others.'''
 
-    return shorten(previews.link_previews(ctx.message, claude.link_sent_max_characters), claude.link_sent_max_characters)
+    share = claude.replied_max_characters // max(1, len(previews.link_embeds(ctx.message)))
+    return previews.link_previews(ctx.message, min(claude.link_sent_max_characters, share))
 
 
 def with_previews(ctx, text: str) -> str:
     '''What someone typed after a command, with names instead of pings, and the previews of its links.'''
 
     return " ".join(filter(None, [ask_utils.pings_to_names(text, ctx.message.mentions).strip(), own_previews(ctx)]))
+
+
+def replied_message(ctx, replied) -> str:
+    '''The message a command replies to, for the prompt, after a line on how to read it. Empty without one.'''
+
+    quoted = ask_utils.quoted_message(replied, claude.replied_max_characters) if replied is not None else ""
+    return f"{persona.replying_instructions.format(asker=ask_utils.name_of(ctx.author))}\n\n{quoted}" if quoted else ""
+
+
+def replied_post(ctx, replied) -> str:
+    '''The same for !settle and !review, which only use it when it has a link with a preview.'''
+
+    quoted = replied_message(ctx, replied)
+    return quoted if previews.MARK in quoted else ""
+
+
+def request_about(ctx, mode: str, query: str | None, sent: list, post: str) -> str | None:
+    '''What someone typed after !settle or !review. If that doesn't say what they want, it's about the image
+    they sent, or the post they linked or replied to.'''
+
+    only_links = all(isinstance(image, images.LinkedImage) for _, image in sent)
+    if only_links and (post or own_previews(ctx)):
+        return ask_utils.request_with_image(query, persona.only_a_post[mode])
+    if sent:
+        return ask_utils.request_with_image(query, persona.only_an_image[mode])
+    return query
 
 
 async def say(ctx, content: str):
@@ -194,19 +224,21 @@ class Ask(commands.Cog):
         return self.client
 
     async def cog_before_invoke(self, ctx):
-        '''Discord adds a link's preview a moment after the message, so this waits for it before the command runs.'''
+        '''Discord adds a link's preview a moment after the message, so this waits for every link's before the
+        command runs.'''
 
         message = ctx.message
-        if message.embeds or message.flags.suppress_embeds or not previews.SHOWN_LINK.search(message.content):
+        links = set(previews.SHOWN_LINK.findall(message.content))
+        if message.flags.suppress_embeds or len(message.embeds) >= len(links):
             return
 
-        def has_preview(before, after) -> bool:
-            return after.id == message.id and bool(after.embeds)
+        def has_previews(before, after) -> bool:
+            return after.id == message.id and len(after.embeds) >= len(links)
 
         try:
-            _, edited = await self.bot.wait_for("message_edit", check=has_preview, timeout=claude.link_seconds)
+            _, edited = await self.bot.wait_for("message_edit", check=has_previews, timeout=claude.link_seconds)
         except TimeoutError:
-            return  # Some links have no preview.
+            return  # Some links have no preview. discord.py already added the others to the message.
         message.embeds = edited.embeds
 
     def refund(self, ctx, mode: str):
@@ -225,7 +257,8 @@ class Ask(commands.Cog):
     @commands.command()
     async def comment(self, ctx, *, question: str = None):
         original = await self.replied_to(ctx)
-        sent = images_sent(original, ctx.message)
+        # What she's asked about comes first, even if the command has an image of its own.
+        sent = images_sent(original) + images_sent(ctx.message)
         linked = own_previews(ctx)
 
         if original is not None:
@@ -235,7 +268,7 @@ class Ask(commands.Cog):
                 return
         elif sent or linked or self.cant_see(ctx):
             # The image or link on the command is what to comment on. ready() turns down a file she can't see.
-            shown = " ".join(filter(None, [linked, "[image]" if sent or not linked else ""]))
+            shown = f"{linked} [image]".strip() if sent else linked
             quoted = f"<message>\n{ask_utils.name_of(ctx.author)}: {shown}\n</message>"
         else:
             await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image or a link, and i'll tell you what i think of it <3")
@@ -250,9 +283,9 @@ class Ask(commands.Cog):
         chat, chat_images = await self.context(ctx, original)
         parts = [chat, persona.comment_instructions, quoted]
         if question and question.strip():
+            said = f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}"
             # Without a reply, the previews are already in the message above.
-            said = with_previews(ctx, question) if original is not None else ask_utils.pings_to_names(question.strip(), ctx.message.mentions)
-            parts.append(f"{ask_utils.name_of(ctx.author)} also said: {said}")
+            parts.append(f"{said} {linked}" if linked and original is not None else said)
 
         await self.reply(ctx, "\n\n".join(filter(None, parts)), "comment", question, sent, chat_images)
 
@@ -315,13 +348,14 @@ class Ask(commands.Cog):
             await say(ctx, "i can only settle arguments inside a server, silly!")
             return
 
-        sent = images_sent(ctx.message, await self.replied_to(ctx))
-        if sent:
-            query = ask_utils.request_with_image(query, persona.only_an_image["settle"])
+        replied = await self.replied_to(ctx)
+        sent = images_sent(ctx.message, replied)
+        post = replied_post(ctx, replied)
+        query = request_about(ctx, "settle", query, sent, post)
 
         pinged = ask_utils.pinged_people(query, ctx.message.mentions, ctx.me.id)
         if ask_utils.has_words(query) and not ask_utils.only_asks_for_length(query):
-            await self.settle_described(ctx, query, pinged, sent)
+            await self.settle_described(ctx, query, pinged, sent, post)
             return
 
         people = self.people_to_settle(ctx, pinged)
@@ -350,9 +384,9 @@ class Ask(commands.Cog):
 
         await self.reply(ctx, prompt, "settle", query, [], chat_images)
 
-    async def settle_described(self, ctx, query: str, pinged: list, sent: list):
-        '''Settles an argument described in words or shown in an image, or between people named without
-        pinging them.
+    async def settle_described(self, ctx, query: str, pinged: list, sent: list, post: str):
+        '''Settles an argument described in words or shown in an image or a post, or between people named
+        without pinging them.
 
         Claude works out who is meant, from the member list and the recent chat. The people don't
         need to have talked recently, because the description may be all there is.'''
@@ -370,7 +404,7 @@ class Ask(commands.Cog):
         if pinged:
             names = " and ".join(ask_utils.name_of(member) for member in pinged)
             prompt += "\n\n" + persona.settle_pinged.format(names=names)
-        prompt += self.request_and_members(ctx, query)
+        prompt += self.request_and_members(ctx, query, post)
         prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
 
         await self.reply(ctx, prompt, "settle", query, sent, chat_images)
@@ -381,10 +415,10 @@ class Ask(commands.Cog):
             await say(ctx, "i can only review chats inside a server, silly!")
             return
 
-        query = (query or "").strip()
-        sent = images_sent(ctx.message, await self.replied_to(ctx))
-        if sent:
-            query = ask_utils.request_with_image(query, persona.only_an_image["review"])
+        replied = await self.replied_to(ctx)
+        sent = images_sent(ctx.message, replied)
+        post = replied_post(ctx, replied)
+        query = request_about(ctx, "review", (query or "").strip(), sent, post)
 
         if await self.too_long(ctx, query) or not await self.ready(ctx, "review"):
             return
@@ -394,25 +428,25 @@ class Ask(commands.Cog):
             return
 
         transcript, chat_images = transcript_of(history)
-        if transcript is None and not sent:
+        if transcript is None and not (sent or post or own_previews(ctx)):
             self.refund(ctx, "review")
             await say(ctx, "there's nothing here for me to review yet...")
             return
 
         if kind_of("review", query) == "review_question":
             prompt = persona.review_question_instructions.format(asker=ask_utils.name_of(ctx.author))
-            prompt += self.request_and_members(ctx, query)
+            prompt += self.request_and_members(ctx, query, post)
         else:
             prompt = persona.review_instructions
         prompt += f"\n\n<chat>\n{transcript or persona.empty_chat}\n</chat>"
         await self.reply(ctx, prompt, "review", query, sent, chat_images)
 
-    def request_and_members(self, ctx, query: str) -> str:
-        '''What the person typed after the command, and who is in the server, for the prompt.'''
+    def request_and_members(self, ctx, query: str, post: str) -> str:
+        '''What the person typed after the command, the post they replied to, and who is in the server, for the prompt.'''
 
-        request = with_previews(ctx, query)
-        members = ask_utils.member_list(ctx.guild.members, claude.member_list_max)
-        return f"\n\n<request>\n{request}\n</request>\n\n<members>\n{members}\n</members>"
+        request = f"<request>\n{with_previews(ctx, query)}\n</request>"
+        members = f"<members>\n{ask_utils.member_list(ctx.guild.members, claude.member_list_max)}\n</members>"
+        return "".join(f"\n\n{part}" for part in (request, post, members) if part)
 
     async def too_long(self, ctx, text: str) -> bool:
         '''Tells the person when their text is over the limit.'''
@@ -467,20 +501,15 @@ class Ask(commands.Cog):
         if await self.too_long(ctx, question) or not await self.ready(ctx, mode):
             return
 
-        quoted = ask_utils.quoted_message(replied, claude.replied_max_characters) if replied is not None else ""
-
         chat, chat_images = await self.context(ctx, replied)
-        parts = [chat]
-        if quoted:
-            parts += [persona.replying_instructions.format(asker=ask_utils.name_of(ctx.author)), quoted]
-        parts.append(with_previews(ctx, question))
-
+        parts = [chat, replied_message(ctx, replied), with_previews(ctx, question)]
         await self.reply(ctx, "\n\n".join(filter(None, parts)), mode, question, sent, chat_images)
 
     def cant_see(self, ctx) -> bool:
         '''True when the files attached to the command have no image that Claude can see.'''
 
-        return bool(getattr(ctx.message, "attachments", None)) and not images.images_in(ctx.message)
+        attachments = getattr(ctx.message, "attachments", None)
+        return bool(attachments) and not any(images.can_see(file.content_type) for file in attachments)
 
     async def ready(self, ctx, mode: str) -> bool:
         '''Checks the attached files, the key, and the limits, and counts the use. Tells the person what's wrong
@@ -520,11 +549,8 @@ class Ask(commands.Cog):
         limits.use(ctx.author.id, mode)
         return True
 
-    async def image_block(self, image) -> dict:
-        '''Downloads an image and shrinks it, for the prompt. Raises an ImageError if it can't.'''
-
-        if images.too_big(image):
-            raise images.ImageError(images.TOO_BIG)
+    async def download(self, image) -> bytes:
+        '''Downloads an image. Raises an ImageError if it can't.'''
 
         try:
             async with asyncio.timeout(claude.image_seconds):
@@ -540,9 +566,21 @@ class Ask(commands.Cog):
 
         if len(data) > claude.image_max_bytes:
             raise images.ImageError(images.TOO_BIG)
+        return data
 
-        # One at a time, because an open image takes a lot of memory.
+    async def image_block(self, image) -> dict:
+        '''Downloads an image and shrinks it, for the prompt. Raises an ImageError if it can't.'''
+
+        if images.too_big(image):
+            raise images.ImageError(images.TOO_BIG)
+
+        # Images are opened one at a time, because that takes a lot of memory. Linked ones are also downloaded
+        # one at a time, because their size in bytes isn't known before that.
+        linked = isinstance(image, images.LinkedImage)
+        data = None if linked else await self.download(image)
         async with self.image_lock:
+            if linked:
+                data = await self.download(image)
             data = await asyncio.to_thread(images.shrink, data)
 
         return {
@@ -555,7 +593,8 @@ class Ask(commands.Cog):
         the chat keep their number from there.
 
         When none of them can be used, this raises an ImageError, unless they're all in a replied message
-        that also has words, or in links. Then the question may be about those, so Claude is only told.'''
+        that also has words, or in posts, which have words too. Then the question may be about those, so
+        Claude is only told.'''
 
         numbers = {image.id: number for number, image in chat_images.items()}
         blocks = []
@@ -571,7 +610,9 @@ class Ask(commands.Cog):
                 opened = True
             except images.ImageError as error:
                 blocks.append({"type": "text", "text": f"{label}: {persona.image_unopened}"})
-                if not linked and (message is ctx.message or not ask_utils.words_of(message)):
+                words = ask_utils.words_of(message)
+                only_image = previews.MARK not in words if linked else (message is ctx.message or not words)
+                if only_image:
                     problem = error
 
         if problem is not None and not opened:

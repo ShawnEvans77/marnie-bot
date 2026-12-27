@@ -7,7 +7,7 @@ import re
 MARK = "[link preview"
 
 # A link Discord makes a preview for. It makes none for a link inside <>.
-SHOWN_LINK = re.compile(r"(?<!<)https?://\S")
+SHOWN_LINK = re.compile(r"(?<!<)https?://\S+")
 
 # Words with a link behind them, like [💬](https://x.com/intent/tweet?in_reply_to=1). The sites that make X
 # posts show up properly put one behind each like and repost count, which costs more than the post itself.
@@ -15,6 +15,10 @@ HIDDEN_LINK = re.compile(r"\[([^\[\]]*)\]\(<?https?://(?:[^\s()]|\([^\s()]*\))*\
 
 # Characters with no width, which some sites use to add empty space.
 INVISIBLE = re.compile("[\u200b\u2060\ufe00\ufeff]")
+
+# Prompts mark what's only for reading with tags like <chat>, and previews and images with [], so a page
+# can't be allowed to write either.
+NO_TAGS = str.maketrans("<>[]", "‹›()")
 
 
 def link_embeds(message) -> list:
@@ -26,9 +30,9 @@ def link_embeds(message) -> list:
 
 
 def plain(text: str | None) -> str:
-    '''Text on one line, so a page can't fake a line of the chat, and without the links behind its words.'''
+    '''Text on one line, so a page can't fake a line of the chat, without tags or the links behind its words.'''
 
-    return " ".join(INVISIBLE.sub("", HIDDEN_LINK.sub(r"\1", text or "")).split())
+    return " ".join(INVISIBLE.sub("", HIDDEN_LINK.sub(r"\1", text or "")).translate(NO_TAGS).split())
 
 
 def preview_text(embed, max_characters: int) -> str:
@@ -45,6 +49,8 @@ def preview_text(embed, max_characters: int) -> str:
 
 
 def link_previews(message, max_characters: int) -> str:
-    '''The previews of every link in a message, each cut to max_characters.'''
+    '''The previews of every link in a message, each cut to max_characters. None of them when that's 0.'''
 
+    if not max_characters:
+        return ""
     return " ".join(filter(None, (preview_text(embed, max_characters) for embed in link_embeds(message))))

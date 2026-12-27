@@ -30,6 +30,7 @@ class LinkedImage:
     url: str
     width: int = 0
     height: int = 0
+    size = 0  # In bytes, like an attachment's. Discord doesn't say it for a link.
 
     @property
     def id(self) -> str:
@@ -66,11 +67,10 @@ def linked_images(message) -> list[LinkedImage]:
 
 
 def too_big(image) -> bool:
-    '''True when an image shouldn't even be downloaded. Discord gives a linked one's pixels, but not its bytes.'''
+    '''True when an image shouldn't even be downloaded.'''
 
-    if isinstance(image, LinkedImage):
-        return image.width * image.height > claude.image_max_jpeg_pixels
-    return image.size > claude.image_max_bytes
+    pixels = (image.width or 0) * (image.height or 0)
+    return image.size > claude.image_max_bytes or pixels > claude.image_max_jpeg_pixels
 
 
 def shrunk_size(width: int, height: int) -> tuple[int, int]:

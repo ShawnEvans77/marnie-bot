@@ -2,7 +2,7 @@
 
 from ..constants.api import claude
 from .images import images_in
-from .previews import link_previews
+from .previews import NO_TAGS, link_previews
 from .text import shorten
 import datetime, math, re, time
 
@@ -175,7 +175,8 @@ def words_in(message, max_preview_characters: int) -> str:
 
     text = (getattr(message, "content", None) or "").strip()
     if not text:
-        return "\n".join(part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
+        parts = (part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
+        return "\n".join(parts).translate(NO_TAGS)
     return " ".join(filter(None, [text, link_previews(message, max_preview_characters)]))
 
 
@@ -206,6 +207,8 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
     With people (a list of members), only their messages are kept, and each of them must have said something.
     Without people, everyone's messages are kept, and at least min_people people must have talked.
     A Discord reply also shows who it answers and the start of that message.
+    When the chat is too long, link previews get the room its other words leave, or link_chat_share of it if
+    that's more. The rest of the links are kept without one.
     With images (an empty dict), each image is marked like "[image 2]", and the ones in the finished log are
     added to the dict by number.
     Returns None when there's nothing to send.'''
@@ -213,6 +216,7 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
     allowed = None if people is None else {member.id for member in people}
     by_id = {getattr(message, "id", None): message for message in messages}
     lines = []
+    lines_without_previews = []
     line_images = []
     image_count = 0
     authors = set()
@@ -236,12 +240,17 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
             continue
 
         numbered = dict(enumerate(images_in(message), image_count + 1)) if images is not None else {}
-        content = " ".join(filter(None, [content, *(f"[image {number}]" for number in numbered)]))
-        if not content:
+        if not content and not numbered:
             continue
 
         speaker = f"{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
-        lines.append(f"{speaker}: {content}".replace("\n", "\n  "))
+        marks = [f"[image {number}]" for number in numbered]
+
+        def line(words: str) -> str:
+            return f"{speaker}: {' '.join(filter(None, [words, *marks]))}".replace("\n", "\n  ")
+
+        lines.append(line(content))
+        lines_without_previews.append(line(shorten(words_of(message, 0), longest)))
         line_images.append(numbered)
         image_count += len(numbered)
         authors.add(author.id)
@@ -249,9 +258,20 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
     if len(authors) < min_people or (allowed is not None and authors != allowed):
         return None
 
+    closest = sorted(range(len(lines)), key=lambda index: abs(index - middle))
+    if sum(len(line) + 1 for line in lines) > max_characters:
+        words_length = sum(len(line) + 1 for line in lines_without_previews)
+        preview_room = max(max_characters * claude.link_chat_share, max_characters - words_length)
+        for index in closest:
+            preview_length = len(lines[index]) - len(lines_without_previews[index])
+            if preview_length > preview_room:
+                lines[index] = lines_without_previews[index]
+            else:
+                preview_room -= preview_length
+
     kept = []
     used = 0
-    for index in sorted(range(len(lines)), key=lambda index: abs(index - middle)):
+    for index in closest:
         used += len(lines[index]) + 1
         if used > max_characters:
             break
@@ -320,10 +340,11 @@ def only_asks_for_length(text: str | None) -> bool:
 
 
 def request_with_image(text: str | None, only_an_image: str) -> str:
-    '''What someone typed with an image. If that doesn't say what they want, only_an_image goes in front.'''
+    '''What someone typed with an image or a link. If that doesn't say what they want, only_an_image goes in front.'''
 
     text = (text or "").strip()
-    if has_words(text) and not only_asks_for_length(text):
+    words = " ".join(word for word in text.split() if "://" not in word)
+    if has_words(words) and not only_asks_for_length(words):
         return text
     return f"{only_an_image} {text}".strip()
 

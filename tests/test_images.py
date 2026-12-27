@@ -127,7 +127,12 @@ def test_marnies_own_pictures_are_not_linked_images():
     assert images.images_in(SimpleNamespace(content="", embeds=[x_post()], attachments=[])) == []
 
 
-def test_a_linked_image_with_too_many_pixels_is_too_big():
+def test_an_image_with_too_many_pixels_is_not_downloaded():
+    uploaded = FakeAttachment(1)
+    assert not images.too_big(uploaded)
+    uploaded.width, uploaded.height = claude.image_max_jpeg_pixels, 2
+    assert images.too_big(uploaded)
+
     assert not images.too_big(images.LinkedImage(PHOTO))
     assert not images.too_big(images.LinkedImage(PHOTO, 1200, 800))
     assert images.too_big(images.LinkedImage(PHOTO, claude.image_max_jpeg_pixels, 2))

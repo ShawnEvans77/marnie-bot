@@ -23,8 +23,8 @@ max_tokens = {
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
 # Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups,
-# about $1 more if every answer also looked at as many images as it may, and about 20 cents more if
-# every command had a link with a very long preview.
+# about $1 more if every answer also looked at as many images as it may, and about 40 cents more if
+# every command had links with very long previews.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -79,8 +79,14 @@ history_max_message_characters = 400
 # count toward the limits above, so they never make a full chat cost more.
 link_max_characters = 300
 
-# The same for a link in the message a command replies to, or typed after the command itself.
+# The same for a link in the message a command replies to, or typed after the command itself. Several links
+# also share replied_max_characters.
 link_sent_max_characters = 1000
+
+# When a chat is too long to send in full, previews may fill this much of it, or more if what people said leaves
+# room, so that many links don't push out the chat. The newest messages keep their previews, or the ones closest
+# to a replied message.
+link_chat_share = 1 / 3
 
 # A preview shows up a moment after its message. This is how long to wait for one after a command.
 link_seconds = 4
@@ -117,7 +123,8 @@ image_long_side = 1000
 image_short_side = 460
 image_max_side = 2576
 
-# Bigger files aren't downloaded, and images with more pixels aren't opened. Render's free server has
+# Bigger files aren't used, and images with more pixels aren't opened. An uploaded file that's too big isn't
+# even downloaded, but Discord doesn't say how big a linked one is before that. Render's free server has
 # 512 MB of memory, she uses about 210 of it, and opening a WebP this big takes about 200 more. A JPEG
 # can be read at a smaller size, so it may have more pixels, like the 48 million of a phone photo.
 image_max_bytes = 20_000_000
