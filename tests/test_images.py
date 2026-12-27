@@ -1,11 +1,13 @@
 import io
+from types import SimpleNamespace
 
+import discord
 import pytest
 from PIL import Image
 
 from src.constants.api import claude
 from src.utils import images
-from .fakes import FakeAttachment, FakeCtx
+from .fakes import PHOTO, X_LINK, FakeAttachment, FakeCtx, x_post
 
 
 def saved(image, kind="PNG", **options) -> bytes:
@@ -94,3 +96,38 @@ def test_images_in_skips_other_files():
     ctx.attachments = [FakeAttachment(number, content_type=kind) for number, kind in enumerate(
         ["image/png", "video/mp4", None, "image/jpeg; charset=binary", "image/svg+xml"])]
     assert [image.id for image in images.images_in(ctx)] == [0, 3]
+
+
+def picture(url="https://example.com/snom.png", proxy_url=PHOTO, **data) -> dict:
+    return {"url": url, "proxy_url": proxy_url, "width": 10, "height": 10, **data}
+
+
+@pytest.mark.parametrize("embed, found", [
+    (x_post(), [PHOTO]),
+    (x_post(photo=None), []),
+    ({"type": "image", "thumbnail": picture()}, [PHOTO]),                       # a link to an image file
+    ({"type": "rich", "image": picture(content_type="image/avif")}, []),        # a kind Claude can't see
+    ({"type": "rich", "image": picture(proxy_url=None)}, []),                   # only Discord's copy is safe
+    ({"type": "article", "thumbnail": picture()}, []),                          # a page's banner
+    ({"type": "video", "thumbnail": picture()}, []),
+    ({"type": "gifv", "thumbnail": picture()}, []),
+])
+def test_which_linked_images_count(embed, found):
+    embed = embed if isinstance(embed, discord.Embed) else discord.Embed.from_dict(embed)
+    message = SimpleNamespace(content=X_LINK, embeds=[embed])
+    assert [image.url for image in images.images_in(message)] == found
+
+
+def test_attached_images_come_before_linked_ones():
+    message = SimpleNamespace(content=X_LINK, embeds=[x_post()], attachments=[FakeAttachment(1)])
+    assert [image.id for image in images.images_in(message)] == [1, PHOTO]
+
+
+def test_marnies_own_pictures_are_not_linked_images():
+    assert images.images_in(SimpleNamespace(content="", embeds=[x_post()], attachments=[])) == []
+
+
+def test_a_linked_image_with_too_many_pixels_is_too_big():
+    assert not images.too_big(images.LinkedImage(PHOTO))
+    assert not images.too_big(images.LinkedImage(PHOTO, 1200, 800))
+    assert images.too_big(images.LinkedImage(PHOTO, claude.image_max_jpeg_pixels, 2))

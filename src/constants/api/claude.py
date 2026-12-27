@@ -23,7 +23,8 @@ max_tokens = {
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
 # Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups,
-# and about $1 more if every answer also looked at as many images as it may.
+# about $1 more if every answer also looked at as many images as it may, and about 20 cents more if
+# every command had a link with a very long preview.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -73,6 +74,17 @@ history_limit = 100
 history_max_characters = 8000
 history_max_message_characters = 400
 
+# Discord adds a preview to most links, like an X post's author, text, and photo. The words are sent with the
+# message, up to this many characters for each link in the chat, which is about 0.05 cents. In the chat they
+# count toward the limits above, so they never make a full chat cost more.
+link_max_characters = 300
+
+# The same for a link in the message a command replies to, or typed after the command itself.
+link_sent_max_characters = 1000
+
+# A preview shows up a moment after its message. This is how long to wait for one after a command.
+link_seconds = 4
+
 # When someone types words after !settle or !review, the names of at most this many
 # members are sent too, so Claude can tell who they mean.
 member_list_max = 100
@@ -83,8 +95,9 @@ member_list_max = 100
 max_lookups = 2
 
 # The most images one answer may look at. An image attached to the command, or to the message it
-# replies to, is sent right away. The rest of the chat's images are only opened if Claude asks to.
-# A plain !review can't open any, because a channel full of memes would cost too much.
+# replies to, is sent right away, and so is the photo of a post linked there. The rest of the chat's
+# images are only opened if Claude asks to. A plain !review can't open any, because a channel full of
+# memes would cost too much.
 max_images = {
     "ask": 1,
     "explain": 1,

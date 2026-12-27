@@ -1,6 +1,8 @@
 '''Gets the images people post ready for Claude.'''
 
 from ..constants.api import claude
+from .previews import link_embeds
+from dataclasses import dataclass
 from io import BytesIO
 from PIL import Image, ImageOps
 
@@ -18,14 +20,57 @@ class ImageError(Exception):
     '''An image that can't be used. Its text is what Marnie says about it.'''
 
 
-def images_in(message) -> list:
-    '''The images attached to a message, or to one it forwards, that Claude can see.'''
+@dataclass(frozen=True)
+class LinkedImage:
+    '''The picture in a link's preview, like the photo of an X post.
 
-    return [
-        attachment for part in (message, *getattr(message, "message_snapshots", ()))
-        for attachment in getattr(part, "attachments", ())
-        if (attachment.content_type or "").partition(";")[0] in TYPES
-    ]
+    url is Discord's own copy. The original is never downloaded, because anyone could post a link that makes
+    the server contact an address they chose.'''
+
+    url: str
+    width: int = 0
+    height: int = 0
+
+    @property
+    def id(self) -> str:
+        return self.url
+
+
+def images_in(message) -> list:
+    '''The images in a message, or in one it forwards, that Claude can see: attached ones, then linked ones.'''
+
+    found = []
+    for part in (message, *getattr(message, "message_snapshots", ())):
+        found += [image for image in getattr(part, "attachments", ()) if can_see(image.content_type)]
+        found += linked_images(part)
+    return found
+
+
+def can_see(content_type: str | None) -> bool:
+    return (content_type or "").partition(";")[0] in TYPES
+
+
+def linked_images(message) -> list[LinkedImage]:
+    '''The photos of the posts linked in a message, and the images it links to directly.
+
+    A page's banner and a video's thumbnail are left out, because the preview's words already say what they
+    are. So are GIFs, which have a name in their link.'''
+
+    found = []
+    for embed in link_embeds(message):
+        picture = embed.thumbnail if embed.type == "image" else embed.image
+        # Discord doesn't always say what kind of image it is. shrink() turns down the wrong ones.
+        if picture.proxy_url and (picture.content_type is None or can_see(picture.content_type)):
+            found.append(LinkedImage(picture.proxy_url, picture.width or 0, picture.height or 0))
+    return found
+
+
+def too_big(image) -> bool:
+    '''True when an image shouldn't even be downloaded. Discord gives a linked one's pixels, but not its bytes.'''
+
+    if isinstance(image, LinkedImage):
+        return image.width * image.height > claude.image_max_jpeg_pixels
+    return image.size > claude.image_max_bytes
 
 
 def shrunk_size(width: int, height: int) -> tuple[int, int]:

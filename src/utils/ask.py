@@ -1,6 +1,8 @@
 '''Helpers for Marnie's AI commands that don't need Discord or the API.'''
 
+from ..constants.api import claude
 from .images import images_in
+from .previews import link_previews
 from .text import shorten
 import datetime, math, re, time
 
@@ -156,14 +158,25 @@ def reply_context(message, by_id: dict, max_characters: int) -> str:
     return f" (replying to {name_of(original.author)}{said})"
 
 
-def words_of(message) -> str:
-    '''What a message says, with names instead of pings. Without any text, like Marnie's !dex answers, it's
+def words_of(message, max_preview_characters: int = claude.link_max_characters) -> str:
+    '''What a message says, with names instead of pings, along with any message it forwards.'''
+
+    words = [words_in(message, max_preview_characters)]
+    for forwarded in getattr(message, "message_snapshots", ()):
+        text = words_in(forwarded, max_preview_characters)
+        if text:
+            words.append(f"[forwarded message] {text}")
+    return pings_to_names(" ".join(filter(None, words)), getattr(message, "mentions", ()))
+
+
+def words_in(message, max_preview_characters: int) -> str:
+    '''A message's text and the previews of its links. Without any text, like Marnie's !dex answers, it's
     what its embeds say.'''
 
-    text = (message.content or "").strip()
+    text = (getattr(message, "content", None) or "").strip()
     if not text:
-        text = "\n".join(part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
-    return pings_to_names(text, getattr(message, "mentions", ()))
+        return "\n".join(part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
+    return " ".join(filter(None, [text, link_previews(message, max_preview_characters)]))
 
 
 def with_images(words: str, message) -> str:
@@ -175,7 +188,7 @@ def with_images(words: str, message) -> str:
 def quoted_message(message, max_characters: int) -> str:
     '''The message a command replies to, for the prompt. Empty when it has no words or images.'''
 
-    words = with_images(shorten(words_of(message), max_characters), message)
+    words = with_images(shorten(words_of(message, claude.link_sent_max_characters), max_characters), message)
     return f"<message>\n{name_of(message.author)}: {words}\n</message>" if words else ""
 
 

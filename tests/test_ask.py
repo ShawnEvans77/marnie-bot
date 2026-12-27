@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import discord
 import pytest
+from discord.ext import commands
 from PIL import Image
 
 from src.bot.cogs.ask import REPLY_PING, Ask, answer_text, length_for
@@ -19,7 +20,7 @@ from src.utils.ask import (
     only_asks_for_length, sentences_asked_for,
     pings_to_names, split_message,
 )
-from .fakes import FakeAttachment, FakeCtx, FakeTyping, png
+from .fakes import PHOTO, X_LINK, FakeAttachment, FakeCtx, FakeTyping, png, x_post
 
 
 class Clock:
@@ -123,10 +124,10 @@ def person(user_id, name, bot=False):
 NOW = datetime.datetime(2026, 1, 1, 12, tzinfo=datetime.UTC)
 
 
-def message(author, content, message_id=None, minutes_ago=1, reference=None, attachments=()):
+def message(author, content, message_id=None, minutes_ago=1, reference=None, attachments=(), embeds=()):
     return SimpleNamespace(
         id=message_id, author=author, content=content, reference=reference, attachments=list(attachments),
-        created_at=NOW - datetime.timedelta(minutes=minutes_ago),
+        embeds=list(embeds), created_at=NOW - datetime.timedelta(minutes=minutes_ago),
     )
 
 
@@ -362,13 +363,14 @@ class FakeChannel:
 
 
 class FakeAskCtx(FakeCtx):
-    def __init__(self, author=ASH, mentions=(), history=(), reference=None, stored=(), attachments=()):
+    def __init__(self, author=ASH, mentions=(), history=(), reference=None, stored=(), attachments=(), content="", embeds=()):
         super().__init__(SimpleNamespace(members=[ASH, GARY, OTHER]), author)
         self.me = MARNIE
         self.channel = FakeChannel(history, stored)
         self.message = SimpleNamespace(
             mentions=list(mentions), reference=reference, created_at=NOW, to_reference=self.to_reference,
-            author=author, attachments=list(attachments),
+            author=author, attachments=list(attachments), id=1000, content=content, embeds=list(embeds),
+            flags=discord.MessageFlags(),
         )
 
     @property
@@ -1588,3 +1590,192 @@ def test_reply_quotes_and_forwards_show_images():
     chat = [replying(ASH, "lmao", original), forward]
 
     assert chat_transcript(chat, "!", 8000, 400, images={}) == 'ash (replying to gary: "[image]"): lmao\nash: [image 1]'
+
+
+# Links
+
+class FakeBot:
+    '''Hands out Discord's copy of a linked photo, and the preview Discord adds to a message a moment later.'''
+
+    def __init__(self, photo=None, preview=None):
+        self.http = self
+        self.photo = photo
+        self.preview = preview
+        self.downloads = []
+        self.waits = 0
+
+    async def get_from_cdn(self, url: str) -> bytes:
+        self.downloads.append(url)
+        if isinstance(self.photo, Exception):
+            raise self.photo
+        return self.photo
+
+    async def wait_for(self, event, check, timeout):
+        self.waits += 1
+        assert (event, timeout) == ("message_edit", claude.link_seconds)
+        for edited in self.preview or ():
+            if check(None, edited):
+                return None, edited
+        raise TimeoutError
+
+
+def make_link_cog(reply, photo=None):
+    cog, messages = make_cog(reply)
+    cog.bot = FakeBot(picture() if photo is None else photo)
+    return cog, messages
+
+
+POST_WORDS = f"{X_LINK} [link preview: Ash (@ash): i caught a snom **💬 520 🔁 204**]"
+
+
+@pytest.mark.parametrize("name", ALL_COMMANDS)
+def test_a_replied_x_post_sends_its_words_and_photo(name):
+    cog, messages = make_link_cog(response("ok"))
+    original = message(GARY, X_LINK, 7, embeds=[x_post()])
+    ctx = FakeAskCtx(history=[original], reference=reply_to(original))
+
+    run(cog, ctx, name, "is this real?")
+
+    assert ctx.sent == ["ok"]
+    label, image, prompt = messages.calls[0]["messages"][0]["content"]
+    assert label["text"] == "[image 1] from a link sent by gary:"
+    assert color_of(image) == "red"
+    assert f"gary: {POST_WORDS} [image" in prompt["text"]
+    assert persona.link_previews in messages.calls[0]["system"]
+    assert cog.bot.downloads == [PHOTO]
+
+
+@pytest.mark.parametrize("name", ALL_COMMANDS)
+def test_a_link_typed_after_a_command_is_read(name):
+    cog, messages = make_link_cog(response("ok"))
+    ctx = FakeAskCtx(content=f"!{name} {X_LINK}", embeds=[x_post()])
+
+    run(cog, ctx, name, X_LINK)
+
+    assert ctx.sent == ["ok"]
+    label, image, prompt = messages.calls[0]["messages"][0]["content"]
+    assert label["text"] == "image from a link sent by ash:"
+    assert color_of(image) == "red"
+    assert prompt["text"].count("[link preview: Ash (@ash): i caught a snom") == 1
+    assert persona.link_previews in messages.calls[0]["system"]
+
+
+def test_comment_works_on_a_link_without_a_photo():
+    cog, messages = make_link_cog(response("ok"))
+    ctx = FakeAskCtx(content=f"!comment {X_LINK}", embeds=[x_post(photo=None)])
+
+    run(cog, ctx, "comment", X_LINK)
+
+    assert ctx.sent == ["ok"]
+    assert "ash: [link preview: Ash (@ash): i caught a snom **💬 520 🔁 204**]\n</message>" in prompt_of(messages)
+
+
+def test_a_photo_that_wont_download_leaves_the_words():
+    cog, messages = make_link_cog(response("ok"), UNAVAILABLE)
+    ctx = FakeAskCtx(content=f"!ask {X_LINK}", embeds=[x_post()])
+
+    run(cog, ctx, "ask", X_LINK)
+
+    assert ctx.sent == ["ok"]
+    note, prompt = messages.calls[0]["messages"][0]["content"]
+    assert note["text"] == f"image from a link sent by ash: {persona.image_unopened}"
+    assert "i caught a snom" in prompt["text"]
+
+
+def test_a_huge_linked_file_is_not_opened(monkeypatch):
+    monkeypatch.setattr(claude, "image_max_bytes", 10)
+    cog, messages = make_link_cog(response("ok"))
+
+    run(cog, FakeAskCtx(content=X_LINK, embeds=[x_post()]), "ask", X_LINK)
+
+    assert persona.image_unopened in messages.calls[0]["messages"][0]["content"][0]["text"]
+
+
+def test_a_linked_photo_in_the_chat_is_only_opened_when_asked():
+    chat = [message(GARY, X_LINK, 1, embeds=[x_post()])]
+    cog, messages = make_link_cog(response("ok"))
+    run(cog, FakeAskCtx(history=chat), "ask", "hi")
+
+    assert f"gary: {POST_WORDS} [image 1]\n</chat>" in prompt_of(messages)
+    assert "view_image" in tool_names(messages.calls[0])
+    assert cog.bot.downloads == []
+
+    cog, messages = make_link_cog([view_call(1), response("ok")])
+    run(cog, FakeAskCtx(history=chat), "ask", "what's in the photo?")
+
+    (result,) = messages.calls[1]["messages"][2]["content"]
+    assert color_of(result["content"][0]) == "red"
+    assert cog.bot.downloads == [PHOTO]
+
+
+def test_a_plain_review_reads_links_but_opens_nothing():
+    cog, messages = make_link_cog(response("ok"))
+
+    run(cog, FakeAskCtx(history=[message(GARY, X_LINK, 1, embeds=[x_post()])]), "review")
+
+    assert POST_WORDS in prompt_of(messages)
+    assert tool_names(messages.calls[0]) == ["look_up_members"]
+    assert cog.bot.downloads == []
+
+
+def test_a_chat_without_links_costs_nothing_extra():
+    cog, messages = make_cog(response("ok"))
+
+    run(cog, FakeAskCtx(history=[message(GARY, "hi")]), "ask", "hi")
+
+    assert "link" not in messages.calls[0]["system"]
+
+
+def test_previews_are_shorter_in_the_chat():
+    post = message(GARY, X_LINK, 1, embeds=[x_post("a" * 2000, photo=None)])
+
+    assert "a" * claude.link_max_characters not in chat_transcript([post], "!", 8000, 1000)
+    prompt = ask_with(question="hi", history=[post], reference=reply_to(post))
+    assert "a" * (claude.link_sent_max_characters - 50) in prompt
+    assert "a" * claude.link_sent_max_characters not in prompt
+
+
+def test_forwarded_words_and_links_are_read():
+    forward = message(ASH, "", 1)
+    forward.message_snapshots = [SimpleNamespace(content=X_LINK, embeds=[x_post()], attachments=[])]
+
+    assert chat_transcript([forward], "!", 8000, 400, images={}) == f"ash: [forwarded message] {POST_WORDS} [image 1]"
+
+
+def wait_for_preview(ctx, *edits) -> FakeBot:
+    cog, _ = make_cog(response("ok"))
+    cog.bot = FakeBot(preview=edits)
+    asyncio.run(cog.cog_before_invoke(ctx))
+    return cog.bot
+
+
+def test_a_command_waits_for_its_links_preview():
+    ctx = FakeAskCtx(content=f"!ask {X_LINK}")
+    post = x_post()
+    edits = [message(GARY, X_LINK, 5, embeds=[x_post()]), message(ASH, X_LINK, 1000), message(ASH, X_LINK, 1000, embeds=[post])]
+
+    assert wait_for_preview(ctx, *edits).waits == 1
+    assert ctx.message.embeds == [post]
+
+
+def test_a_link_without_a_preview_does_not_stop_the_command():
+    ctx = FakeAskCtx(content=f"!ask {X_LINK}")
+    assert wait_for_preview(ctx).waits == 1
+    assert ctx.message.embeds == []
+
+
+@pytest.mark.parametrize("content, embeds, flags", [
+    ("!ask hi", [], {}),
+    (f"!ask <{X_LINK}>", [], {}),
+    (f"!ask {X_LINK}", [x_post()], {}),
+    (f"!ask {X_LINK}", [], {"suppress_embeds": True}),
+])
+def test_a_command_only_waits_when_a_preview_is_coming(content, embeds, flags):
+    ctx = FakeAskCtx(content=content, embeds=embeds)
+    ctx.message.flags = discord.MessageFlags(**flags)
+    assert wait_for_preview(ctx).waits == 0
+
+
+def test_the_wait_runs_before_every_ai_command(marnie):
+    cog = marnie.bot.get_cog("Ask")
+    assert commands.Cog._get_overridden_method(cog.cog_before_invoke) is not None

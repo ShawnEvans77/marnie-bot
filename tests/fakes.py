@@ -4,6 +4,7 @@ import datetime
 from io import BytesIO
 from types import SimpleNamespace
 
+import discord
 from PIL import Image
 
 
@@ -72,6 +73,25 @@ class FakeAttachment:
         if isinstance(self.data, Exception):
             raise self.data
         return self.data
+
+
+X_LINK = "https://fixupx.com/snom/status/1"
+PHOTO = "https://images-ext-1.discordapp.net/external/abc/https/pbs.twimg.com/media/snom.jpg"
+
+
+def x_post(description="i caught a snom", photo: str | None = PHOTO, **fields) -> discord.Embed:
+    '''The preview Discord adds to a link to an X post, with links behind its counts like the real ones.'''
+
+    data = {
+        "type": "rich", "url": X_LINK, "author": {"name": "Ash (@ash)"},
+        "description": f"{description}\n\n**[💬](https://x.com/intent/tweet?in_reply_to=1) 520\u2002[🔁](https://x.com/intent/retweet?tweet_id=1) 204**",
+    }
+    if photo:
+        data["image"] = {
+            "url": "https://pbs.twimg.com/media/snom.jpg", "proxy_url": photo, "width": 1200, "height": 800,
+            "content_type": "image/jpeg", "flags": 0,
+        }
+    return discord.Embed.from_dict({**data, **fields})
 
 
 class FakeResponse:

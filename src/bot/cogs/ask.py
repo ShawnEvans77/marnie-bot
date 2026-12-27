@@ -1,8 +1,8 @@
 from discord.ext import commands
 from ...constants.api import claude
 from ...constants.output import command, persona
-from ...utils import ask as ask_utils, images
-from ...utils.text import duration
+from ...utils import ask as ask_utils, images, previews
+from ...utils.text import duration, shorten
 import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
 
 log = logging.getLogger(__name__)
@@ -133,9 +133,21 @@ def transcript_of(history, **options) -> tuple[str | None, dict]:
 
 
 def images_sent(*messages) -> list[tuple]:
-    '''Every image attached to these messages, with the message it's in. A message can be None.'''
+    '''Every image attached to or linked in these messages, with the message it's in. A message can be None.'''
 
     return [(message, image) for message in messages if message is not None for image in images.images_in(message)]
+
+
+def own_previews(ctx) -> str:
+    '''The previews of the links typed in a command, for the prompt.'''
+
+    return shorten(previews.link_previews(ctx.message, claude.link_sent_max_characters), claude.link_sent_max_characters)
+
+
+def with_previews(ctx, text: str) -> str:
+    '''What someone typed after a command, with names instead of pings, and the previews of its links.'''
+
+    return " ".join(filter(None, [ask_utils.pings_to_names(text, ctx.message.mentions).strip(), own_previews(ctx)]))
 
 
 async def say(ctx, content: str):
@@ -180,6 +192,22 @@ class Ask(commands.Cog):
 
         return self.client
 
+    async def cog_before_invoke(self, ctx):
+        '''Discord adds a link's preview a moment after the message, so this waits for it before the command runs.'''
+
+        message = ctx.message
+        if message.embeds or message.flags.suppress_embeds or not previews.SHOWN_LINK.search(message.content):
+            return
+
+        def has_preview(before, after) -> bool:
+            return after.id == message.id and bool(after.embeds)
+
+        try:
+            _, edited = await self.bot.wait_for("message_edit", check=has_preview, timeout=claude.link_seconds)
+        except TimeoutError:
+            return  # Some links have no preview.
+        message.embeds = edited.embeds
+
     def refund(self, ctx, mode: str):
         '''Gives a use back when it didn't get an answer.'''
 
@@ -197,17 +225,19 @@ class Ask(commands.Cog):
     async def comment(self, ctx, *, question: str = None):
         original = await self.replied_to(ctx)
         sent = images_sent(original, ctx.message)
+        linked = own_previews(ctx)
 
         if original is not None:
             quoted = ask_utils.quoted_message(original, claude.replied_max_characters)
             if not quoted:
                 await say(ctx, "that message has no words or images for me to look at...")
                 return
-        elif sent or self.cant_see(ctx):
-            # The image on the command is what to comment on. ready() turns down a file she can't see.
-            quoted = f"<message>\n{ask_utils.name_of(ctx.author)}: [image]\n</message>"
+        elif sent or linked or self.cant_see(ctx):
+            # The image or link on the command is what to comment on. ready() turns down a file she can't see.
+            shown = " ".join(filter(None, [linked, "[image]" if sent or not linked else ""]))
+            quoted = f"<message>\n{ask_utils.name_of(ctx.author)}: {shown}\n</message>"
         else:
-            await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image, and i'll tell you what i think of it <3")
+            await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image or a link, and i'll tell you what i think of it <3")
             return
 
         if await self.too_long(ctx, question or ""):
@@ -219,7 +249,9 @@ class Ask(commands.Cog):
         chat, chat_images = await self.context(ctx, original)
         parts = [chat, persona.comment_instructions, quoted]
         if question and question.strip():
-            parts.append(f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}")
+            # Without a reply, the previews are already in the message above.
+            said = with_previews(ctx, question) if original is not None else ask_utils.pings_to_names(question.strip(), ctx.message.mentions)
+            parts.append(f"{ask_utils.name_of(ctx.author)} also said: {said}")
 
         await self.reply(ctx, "\n\n".join(filter(None, parts)), "comment", question, sent, chat_images)
 
@@ -377,7 +409,7 @@ class Ask(commands.Cog):
     def request_and_members(self, ctx, query: str) -> str:
         '''What the person typed after the command, and who is in the server, for the prompt.'''
 
-        request = ask_utils.pings_to_names(query, ctx.message.mentions).strip()
+        request = with_previews(ctx, query)
         members = ask_utils.member_list(ctx.guild.members, claude.member_list_max)
         return f"\n\n<request>\n{request}\n</request>\n\n<members>\n{members}\n</members>"
 
@@ -440,7 +472,7 @@ class Ask(commands.Cog):
         parts = [chat]
         if quoted:
             parts += [persona.replying_instructions.format(asker=ask_utils.name_of(ctx.author)), quoted]
-        parts.append(ask_utils.pings_to_names(question, ctx.message.mentions))
+        parts.append(with_previews(ctx, question))
 
         await self.reply(ctx, "\n\n".join(filter(None, parts)), mode, question, sent, chat_images)
 
@@ -490,15 +522,21 @@ class Ask(commands.Cog):
     async def image_block(self, image) -> dict:
         '''Downloads an image and shrinks it, for the prompt. Raises an ImageError if it can't.'''
 
-        if image.size > claude.image_max_bytes:
+        if images.too_big(image):
             raise images.ImageError(images.TOO_BIG)
 
         try:
             async with asyncio.timeout(claude.image_seconds):
-                data = await image.read()
+                if isinstance(image, images.LinkedImage):
+                    data = await self.bot.http.get_from_cdn(image.url)
+                else:
+                    data = await image.read()
         except READ_ERRORS as error:
             log.warning("couldn't download an image: %s", type(error).__name__)
             raise images.ImageError("i couldn't download that image... try again in a bit?") from error
+
+        if len(data) > claude.image_max_bytes:
+            raise images.ImageError(images.TOO_BIG)
 
         # One at a time, because an open image takes a lot of memory.
         async with self.image_lock:
@@ -514,7 +552,7 @@ class Ask(commands.Cog):
         the chat keep their number from there.
 
         When none of them can be used, this raises an ImageError, unless they're all in a replied message
-        that also has words. Then the question may be about those, so Claude is only told.'''
+        that also has words, or in links. Then the question may be about those, so Claude is only told.'''
 
         numbers = {image.id: number for number, image in chat_images.items()}
         blocks = []
@@ -522,14 +560,15 @@ class Ask(commands.Cog):
         problem = None
 
         for message, image in sent[:limit]:
+            linked = isinstance(image, images.LinkedImage)
             name = f"[image {numbers[image.id]}]" if image.id in numbers else "image"
-            label = f"{name} sent by {ask_utils.name_of(message.author)}"
+            label = f"{name} {'from a link ' if linked else ''}sent by {ask_utils.name_of(message.author)}"
             try:
                 blocks += [{"type": "text", "text": f"{label}:"}, await self.image_block(image)]
                 opened = True
             except images.ImageError as error:
                 blocks.append({"type": "text", "text": f"{label}: {persona.image_unopened}"})
-                if message is ctx.message or not ask_utils.words_of(message):
+                if not linked and (message is ctx.message or not ask_utils.words_of(message)):
                     problem = error
 
         if problem is not None and not opened:
@@ -561,6 +600,8 @@ class Ask(commands.Cog):
         if ctx.guild is not None:
             system.append(persona.lookup)
             tools.append(LOOKUP_TOOL)
+        if previews.MARK in prompt:
+            system.append(persona.link_previews)
         if sent or chat_images:
             system.append(persona.images)
         if unopened and images_left > 0:
