@@ -3,11 +3,11 @@ from .. import help_menu
 from ..helpers import find_member, find_user, safe_name, send_text
 from ...constants.output import command
 from ...utils.text import duration, shorten
-import random, datetime
+import discord, random, datetime
 
 
 class Utility(commands.Cog):
-    '''General commands: !help, !pick, !id, and !uptime.'''
+    '''General commands: !help, !pick, !id, !pfp, and !uptime.'''
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -52,9 +52,29 @@ class Utility(commands.Cog):
             await ctx.send(f"your discord id is ``{ctx.author.id}``.")
             return
 
+        user = await self.find_person(ctx, query)
+        if user is not None:
+            await ctx.send(f"**{safe_name(user)}**'s discord id is ``{user.id}``.")
+
+    @commands.command()
+    async def pfp(self, ctx, *, query: str = None):
+        user = ctx.author if query is None else await self.find_person(ctx, query)
+        if user is None:
+            return
+
+        # The one they use in this server, if they have one. Animated ones stay animated.
+        url = user.display_avatar.with_size(1024).url
+        if not ctx.channel.permissions_for(ctx.me).embed_links:
+            await ctx.send(url)
+            return
+
+        await ctx.send(embed=discord.Embed(description=f"**{safe_name(user)}**'s profile picture").set_image(url=url))
+
+    async def find_person(self, ctx, query: str):
+        '''The person a command names by ping, username, or nickname. If there's nobody like that, she says so
+        and this is None.'''
+
         user = find_member(ctx.guild, query) if ctx.guild is not None else find_user(self.shared_users(ctx.author), query)
         if user is None:
             await ctx.send(f"i couldn't find anybody named \"{shorten(query)}\"... check their spelling?")
-            return
-
-        await ctx.send(f"**{safe_name(user)}**'s discord id is ``{user.id}``.")
+        return user

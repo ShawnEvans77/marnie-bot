@@ -50,6 +50,18 @@ IMAGE_TOOL = {
     },
 }
 
+PICTURE_TOOL = {
+    "name": "view_profile_picture",
+    "description": persona.view_profile_picture_description,
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"name": {"type": "string", "description": persona.view_profile_picture_name_description}},
+        "required": ["name"],
+        "additionalProperties": False,
+    },
+}
+
 
 @dataclass
 class Request:
@@ -241,8 +253,12 @@ async def time_and_place(ctx) -> str:
     return join_parts(now, place, await channels_here(ctx))
 
 
-async def system_and_tools(ctx, request: Request, can_open_images: bool) -> tuple[str, list[dict]]:
-    '''The system prompt, and the tools Claude may use. Each part is only sent when it's needed, to save money.'''
+async def system_and_tools(ctx, request: Request, images_left: int, unopened: dict,
+                           pictures_sent: bool) -> tuple[str, list[dict]]:
+    '''The system prompt, and the tools Claude may use. Each part is only sent when it's needed, to save money.
+
+    images_left is how many more images Claude may look at, and unopened holds the ones in the chat.
+    pictures_sent is True when profile pictures were sent with the prompt.'''
 
     asker = persona.asker.format(name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id)
     system = [persona.personality, persona.length_requests, persona.reply_format, asker]
@@ -255,12 +271,23 @@ async def system_and_tools(ctx, request: Request, can_open_images: bool) -> tupl
         system.append(persona.link_previews)
     if request.sent or request.chat_images:
         system.append(persona.images)
-    if can_open_images:
+    if unopened and images_left > 0:
         system.append(persona.view_image)
         tools.append(IMAGE_TOOL)
+    if pictures_sent or images_left > 0:
+        system.append(persona.profile_pictures)
+    if images_left > 0:
+        system.append(persona.view_profile_picture)
+        tools.append(PICTURE_TOOL)
 
     system.append(await time_and_place(ctx))
     return join_parts(*system), tools
+
+
+def people_here(ctx) -> list:
+    '''Everyone whose profile picture Claude may see: the server's members, or the two people in a DM.'''
+
+    return list(ctx.guild.members) if ctx.guild is not None else [ctx.author, ctx.me]
 
 
 def image_asked_for(call, chat_images: dict):
@@ -709,20 +736,43 @@ class Ask(commands.Cog):
 
         return blocks
 
+    async def picture_blocks(self, people: list) -> list[dict]:
+        '''The profile pictures a command is about, each with a line saying whose it is. Only the first few are
+        sent. The question has words too, so Claude is only told about the others.'''
+
+        blocks = []
+        for index, person in enumerate(people):
+            label = f"{ask_utils.name_of(person)}'s profile picture:"
+            if index >= claude.profile_pictures_sent:
+                blocks.append({"type": "text", "text": f"{label} {persona.profile_picture_left_out}"})
+                continue
+            try:
+                blocks += [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person))]
+            except images.ImageError:
+                blocks.append({"type": "text", "text": f"{label} {persona.image_unopened}"})
+        return blocks
+
     async def answer(self, ctx, request: Request):
-        '''Claude's final response. Claude may look up members (in a server) or open images from the chat
-        first if it needs to.'''
+        '''Claude's final response. Claude may look up members (in a server), open images from the chat, or look
+        at profile pictures first if it needs to.'''
 
         limit = claude.max_images[kind_of(request.mode, request.text)]
-        content = join_parts(request.prompt, length_for(request.mode, request.text))
-        if request.sent:
-            content = [*await self.sent_blocks(ctx, request, limit), {"type": "text", "text": content}]
-
+        blocks = await self.sent_blocks(ctx, request, limit) if request.sent else []
         sent_ids = {image.id for _, image in request.sent[:limit]}
         unopened = {number: image for number, image in request.chat_images.items() if image.id not in sent_ids}
         images_left = limit - len(sent_ids)
 
-        system, tools = await system_and_tools(ctx, request, can_open_images=bool(unopened) and images_left > 0)
+        # These don't use up images_left. A plain !review has no words to ask for one with, and no images either.
+        # In a DM, a ping can't be someone whose picture she may show.
+        mentions = ctx.message.mentions if ctx.guild is not None else ()
+        pictured = ask_utils.pictures_asked_for(request.text, mentions, ctx.author, ctx.me) if limit else []
+        blocks += await self.picture_blocks(pictured)
+
+        content = join_parts(request.prompt, length_for(request.mode, request.text))
+        if blocks:
+            content = [*blocks, {"type": "text", "text": content}]
+
+        system, tools = await system_and_tools(ctx, request, images_left, unopened, pictures_sent=bool(pictured))
         options = {"tools": tools} if tools else {}
         messages = [{"role": "user", "content": content}]
         lookups = 0
@@ -764,6 +814,14 @@ class Ask(commands.Cog):
                     if image is not None:
                         images_left -= 1  # Even if it can't be opened, because downloading it takes time too.
                     results.append(await self.open_image(call, image))
+                elif call.name == PICTURE_TOOL["name"]:
+                    name = call.input.get("name") if isinstance(call.input, dict) else None
+                    person = ask_utils.one_member(people_here(ctx), name) if isinstance(name, str) else None
+                    if person is not None and images_left > 0:
+                        images_left -= 1
+                        results.append(await self.open_picture(call, person))
+                    else:
+                        results.append(self.no_picture(ctx, call, name, images_left))
                 else:
                     results.append(self.run_lookup(ctx, call))
 
@@ -794,6 +852,29 @@ class Ask(commands.Cog):
             return {**result, "content": [await self.image_block(image)]}
         except images.ImageError:
             return {**result, "content": "that image couldn't be opened. answer without it", "is_error": True}
+
+    async def open_picture(self, call, person) -> dict:
+        '''Answers Claude's request to see someone's profile picture.'''
+
+        result = {"type": "tool_result", "tool_use_id": call.id}
+        label = f"{ask_utils.name_of(person)}'s profile picture:"
+        try:
+            return {**result, "content": [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person))]}
+        except images.ImageError:
+            return {**result, "content": f"{label} {persona.image_unopened}", "is_error": True}
+
+    def no_picture(self, ctx, call, name, images_left: int) -> dict:
+        '''Tells Claude why it can't see a profile picture. When the name was the problem, it gets the people to
+        pick from.'''
+
+        result = {"type": "tool_result", "tool_use_id": call.id, "is_error": True}
+        if images_left <= 0:
+            return {**result, "content": "you can't look at any more images. answer without it"}
+        if not isinstance(name, str):
+            return {**result, "content": "use view_profile_picture with a name"}
+
+        people = ask_utils.look_up_members(people_here(ctx), name, claude.member_list_max)
+        return {**result, "content": f"{persona.which_person} {people}"}
 
     async def reply(self, ctx, request: Request):
         '''Asks Claude and sends the answer, split into as many messages as it needs.'''

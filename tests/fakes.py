@@ -97,6 +97,22 @@ def x_post(description="i caught a snom", photo: str | None = PHOTO, **fields) -
     return discord.Embed.from_dict({**data, **fields})
 
 
+def avatar(data=b"", animated: bool = False) -> discord.Asset:
+    '''A real profile picture asset. data is what downloading it gives, or the error it raises. Its state keeps
+    the addresses that were downloaded.'''
+
+    downloads = []
+
+    async def get_from_cdn(url) -> bytes:
+        downloads.append(url)
+        if isinstance(data, Exception):
+            raise data
+        return data
+
+    state = SimpleNamespace(http=SimpleNamespace(get_from_cdn=get_from_cdn), downloads=downloads)
+    return discord.Asset._from_avatar(state, 1, "a_snom" if animated else "snom")
+
+
 class FakeResponse:
     def __init__(self, data: dict):
         self.data = data

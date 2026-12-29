@@ -35,7 +35,8 @@ max_retries = 1
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
 # Worst case for a whole day, with every limit used up: about $3.70, plus a little for member lookups,
-# about $1 more if every answer also looked at as many images as it may, and about 40 cents more if
+# about $1 more if every answer also looked at as many images as it may, about $1 more if every command
+# was also about two profile pictures, and about 40 cents more if
 # every command had links with very long previews.
 groups = {
     "ask": "questions",
@@ -118,13 +119,13 @@ channel_list_max = 100
 member_seconds = 5
 
 # In a server, every AI command may look up members (usernames, nicknames, ids) when it
-# needs to know who someone is, and any of them may open an image from the chat. Each time
+# needs to know who someone is, and any of them may open an image from the chat or a profile picture. Each time
 # is one more request, usually about a cent, and this is the most of them per answer.
 max_lookups = 2
 
 # The most images one answer may look at. An image attached to the command, or to the message it
 # replies to, is sent right away, and so is the photo of a post linked there. The rest of the chat's
-# images are only opened if Claude asks to. A plain !review can't open any, because a channel full of
+# images are only opened if Claude asks to, and so are profile pictures, except the ones below. A plain !review can't open any, because a channel full of
 # memes would cost too much.
 max_images = {
     "ask": 1,
@@ -144,6 +145,14 @@ image_long_side = 1000
 # The API shrinks anything longer than the max side by itself. No image costs more than about 0.6 cents.
 image_short_side = 460
 image_max_side = 2576
+
+# The width of a profile picture sent to Claude. It has to be a power of 2. At 512 one costs about 0.14 cents.
+profile_picture_size = 512
+
+# When a command is clearly about someone's profile picture, like "rate my pfp", it's sent right away, up to this
+# many of them. They don't count toward max_images, or "would the image above be a good pfp for me?" couldn't
+# open that image. Sending one costs far less than the extra request it takes Claude to ask for it.
+profile_pictures_sent = 2
 
 # Bigger files aren't used, and images with more pixels aren't opened. An uploaded file that's too big isn't
 # even downloaded, but Discord doesn't say how big a linked one is before that. Render's free server has

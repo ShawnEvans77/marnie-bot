@@ -284,7 +284,7 @@ def test_ai_answers(make_repl):
     repl = make_repl(ai=True)
     repl.repl.bot.bot.get_cog("Ask").client = Fake(beta=Fake(messages=Fake(create=create)))
     assert "hi cutie" in repl.run("ask hello")
-    assert "tools" not in calls[0]
+    assert [tool["name"] for tool in calls[0]["tools"]] == ["view_profile_picture"]
     assert "hi cutie" in repl.run("explain hello")
     assert "slow down" in repl.run("explain again")
     assert len(calls) == 2

@@ -13,7 +13,7 @@ from yarl import URL
 from src.bot.cogs.ask import REPLY_PING, Ask
 from src.constants.api import claude
 from src.utils.ask import chat_transcript
-from .fakes import X_LINK, FakeAttachment, FakeCtx, FakeTyping, png
+from .fakes import X_LINK, FakeAttachment, FakeCtx, FakeTyping, avatar, png
 
 ALL_COMMANDS = ["ask", "explain", "comment", "settle", "review"]
 
@@ -34,13 +34,14 @@ class Clock:
 
 # People and messages
 
-def person(user_id, name, bot=False):
+def person(user_id, name, bot=False, color="red"):
     return SimpleNamespace(
         id=user_id, display_name=name, name=name.lower(), bot=bot, roles=[], guild=SimpleNamespace(owner_id=None),
+        display_avatar=avatar(png((20, 10), color)),
     )
 
 
-ASH, GARY, OTHER = person(1, "Ash"), person(2, "Gary"), person(3, "Brock")
+ASH, GARY, OTHER = person(1, "Ash"), person(2, "Gary", color="blue"), person(3, "Brock")
 BOT, MARNIE = person(50, "Rotom", bot=True), person(99, "Marnie", bot=True)
 
 
@@ -246,6 +247,12 @@ class FakeMessages:
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply
+
+
+def picture_call(name, call_id="call_1"):
+    '''A response where Claude looks at someone's profile picture.'''
+
+    return lookup_call(name, call_id, "view_profile_picture")
 
 
 def make_cog(reply):

@@ -21,7 +21,7 @@ AI_COMMANDS = ("ask", "explain")
 # These two are written again in app.py, because in Discord they wait for messages and button presses.
 REPL_VERSIONS = ("wtp", "help")
 
-NEEDS_SERVER = ("wc", "top", "id", "comment", "settle", "review", "muted", "mutecount", "topmute")
+NEEDS_SERVER = ("wc", "top", "id", "pfp", "comment", "settle", "review", "muted", "mutecount", "topmute")
 NEEDS_RUNNING_BOT = ("uptime",)
 
 # The PokeAPI responses of the command that is running. Worker threads get a copy of the context they were
@@ -48,14 +48,22 @@ class Answer:
     seconds: float = 0
 
 
+class NoPicture:
+    '''A profile picture that can't be opened, because nobody has one here.'''
+
+    def with_size(self, size): return self
+    def with_format(self, name): return self
+    async def read(self): raise OSError("there are no profile pictures in a terminal")
+
+
 class TerminalContext:
     '''What a command sees instead of Discord. It looks like a direct message, so nothing needs a server.'''
 
     def __init__(self, messages: list[Message]):
         self.messages = messages
         self.guild = None
-        self.me = SimpleNamespace(id=0)
-        self.author = SimpleNamespace(id=1, name="friend", display_name="friend")
+        self.me = SimpleNamespace(id=0, name="marnie", display_name="marnie", display_avatar=NoPicture())
+        self.author = SimpleNamespace(id=1, name="friend", display_name="friend", display_avatar=NoPicture())
         self.channel = SimpleNamespace(permissions_for=lambda member: discord.Permissions.all(), history=self.history)
         self.message = SimpleNamespace(
             mentions=[], reference=None, created_at=discord.utils.utcnow(), to_reference=lambda **options: None,

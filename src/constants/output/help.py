@@ -17,6 +17,7 @@ examples = {
     "wc": ("wc", "wc ash"),
     "mutecount": ("mutecount", "mutecount gary"),
     "id": ("id", "id ash"),
+    "pfp": ("pfp", "pfp ash"),
     "explain": ("explain how do z-moves work?",),
     "review": ("review", "review who was the funniest?"),
 }
@@ -59,6 +60,7 @@ pages = (
             ("🚨", "topmute", f"the top {limits.top_people} most muted people since i last woke up."),
             ("⏰", "uptime", "how long i've been online, and when i was last turned on."),
             ("🪪", "id {user}", "a discord id. with no name it's yours, with a username or nickname it's theirs."),
+            ("📸", "pfp {user}", "a profile picture. with no name it's yours, with a username, nickname, or ping it's theirs."),
         ),
     },
     {
@@ -66,7 +68,7 @@ pages = (
         "emoji": "💭",
         "blurb": "i'll answer you myself! i can look up who's who in the server too, so use names, nicknames, or pings.",
         "commands": (
-            ("💬", "ask {question}", f"ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. i read the last few messages, so follow-ups work, and you can reply to a message to ask about it. every command on this page can look at images and links too, like x posts: send one, reply to one, or ask about one in the chat, like ``!ask is the image above real?``. you get {questions} questions a day, and you never have to wait between them. after any other command on this page, wait a minute before using another one."),
+            ("💬", "ask {question}", f"ask me anything and i'll keep it short, like ``!ask why is the sky blue?``. want more? use ``!explain``. i read the last few messages, so follow-ups work, and you can reply to a message to ask about it. every command on this page can look at images and links too, like x posts: send one, reply to one, or ask about one in the chat, like ``!ask is the image above real?``. i can see profile pictures too, like ``!ask what's my pfp?``. you get {questions} questions a day, and you never have to wait between them. after any other command on this page, wait a minute before using another one."),
             ("📝", "explain {question}", f"like ``!ask``, but i go into more detail, about 8 sentences. you get {claude.command_limits['explain']} a day, and they count toward your {questions} questions."),
             ("🗨️", "comment", "reply to any message or image with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``, or just ask one on its own. it shares ``!ask``'s limits."),
             ("⚖️", "settle {argument}", f"i read the last {claude.history_limit} messages and decide who's right and why, in about 3 sentences. tell me what it's about, like ``!settle ash says gary cheated, is he right?``, or just name or tag two people. ``!settle am i right or was ash right?`` works too. name or tag one to settle it between you and them, or nobody and i'll find the argument myself. you get {settles} a day."),

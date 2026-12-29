@@ -37,6 +37,19 @@ class LinkedImage:
         return self.url
 
 
+class ProfilePicture:
+    '''Someone's profile picture, with what an attachment has. It's the one they use in the server, if they have
+    one there. As a PNG, an animated one is only its first frame.'''
+
+    size = width = height = 0  # Discord doesn't say, but it never sends one bigger than what's asked for.
+
+    def __init__(self, person):
+        self.asset = person.display_avatar.with_size(claude.profile_picture_size).with_format("png")
+
+    async def read(self) -> bytes:
+        return await self.asset.read()
+
+
 def images_in(message) -> list:
     '''The images in a message, or in one it forwards, that Claude can see: attached ones, then linked ones.'''
 

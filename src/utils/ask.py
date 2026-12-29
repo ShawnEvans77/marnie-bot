@@ -306,15 +306,43 @@ def fit_lines(lines: list[ChatLine], middle: int, max_characters: int) -> list[C
 JOINERS = {"and", "v", "vs", "versus", "or", "with"}
 
 
-def pinged_people(text: str | None, mentions, skip_id: int) -> list:
+def pinged_people(text: str | None, mentions, skip_id: int | None) -> list:
     '''The people pinged in a command's text, in the order they were typed, each once.
 
     Goes by the text because Discord's own list is unordered, and also holds the author
-    of the message a command replies to. skip_id is Marnie's own id.'''
+    of the message a command replies to. skip_id is Marnie's own id, or None to keep her too.'''
 
     by_id = {member.id: member for member in mentions}
     ids = dict.fromkeys(int(user_id) for user_id in PING.findall(text or ""))
     return [by_id[user_id] for user_id in ids if user_id in by_id and user_id != skip_id]
+
+
+# Words for a profile picture, and the ways to ask for one's own or for Marnie's. Someone's "old pfp" is left out,
+# because only the current one can be seen.
+PICTURE = r"(?:pfps?|avatars?|profile\s*(?:pics?|pictures?|photos?|images?))\b"
+PICTURE_WORD = re.compile(rf"\b{PICTURE}", re.IGNORECASE)
+MY_PICTURE = re.compile(rf"\bmy\s+(?:(?:new|current|own|discord|server)\s+)*{PICTURE}", re.IGNORECASE)
+YOUR_PICTURE = re.compile(rf"\b(?:your|ur)\s+(?:(?:new|current|own|discord|server)\s+)*{PICTURE}", re.IGNORECASE)
+
+# A ping that owns something, like "@ash's".
+OWNER_PING = re.compile(rf"{PING.pattern}\s*['’]?s\b", re.IGNORECASE)
+
+
+def pictures_asked_for(text: str | None, mentions, asker, me) -> list:
+    '''The people whose profile pictures a command is clearly about, like the asker for "rate my pfp".
+
+    Sending those right away saves a whole request, which costs far more than a picture. For the rest, like
+    "what's gary's pfp?", Claude has a tool. When it's about the asker's or Marnie's own (me), another ping is
+    only someone to talk to, unless it's like "@ash's".'''
+
+    text = text or ""
+    if not PICTURE_WORD.search(text):
+        return []
+
+    owners = [person for person, words in ((asker, MY_PICTURE), (me, YOUR_PICTURE)) if words.search(text)]
+    pings = " ".join(match[0] for match in OWNER_PING.finditer(text)) if owners else text
+    people = [*owners, *pinged_people(pings, mentions, None)]
+    return list({person.id: person for person in people}.values())
 
 
 def has_words(text: str | None) -> bool:
@@ -418,6 +446,33 @@ def member_details(member) -> str:
     return ", ".join(details)
 
 
+def matching_members(members, name: str) -> list:
+    '''The people with this in one of their names, or with this id. Nobody matches an empty name.'''
+
+    wanted = name.strip().lstrip("@").casefold()
+
+    def matches(member) -> bool:
+        return wanted == str(member.id) or any(wanted in field for field in names_in_full(member))
+
+    return [member for member in members if matches(member)] if wanted else []
+
+
+def names_in_full(member) -> list[str]:
+    fields = (member.name, member.display_name, getattr(member, "global_name", None))
+    return [field.casefold() for field in fields if field]
+
+
+def one_member(members, name: str):
+    '''The only person this name can mean, or None. A whole name counts for more than a part of one, so "ash"
+    is Ash even when there's a Dasher.'''
+
+    found = matching_members(members, name)
+    wanted = name.strip().lstrip("@").casefold()
+    exact = [member for member in found if wanted == str(member.id) or wanted in names_in_full(member)]
+    found = exact or found
+    return found[0] if len(found) == 1 else None
+
+
 def look_up_members(members, name: str, max_members: int) -> str:
     '''Answers Claude's member lookup: the people whose names or id match, else everyone.
 
@@ -425,17 +480,11 @@ def look_up_members(members, name: str, max_members: int) -> str:
     for Claude to spot in the whole list.'''
 
     members = list(members)
-    wanted = name.strip().lstrip("@").casefold()
-
-    def matches(member) -> bool:
-        fields = (member.name, member.display_name, getattr(member, "global_name", None))
-        return wanted == str(member.id) or any(wanted in field.casefold() for field in fields if field)
-
-    found = [member for member in members if matches(member)] if wanted else []
+    found = matching_members(members, name)
     heading = "matching members:"
     if not found:
         found = members
-        heading = f"nobody's name contains \"{name}\". the server's members:" if wanted else "the server's members:"
+        heading = f"nobody's name contains \"{name}\". the server's members:" if name.strip().lstrip("@") else "the server's members:"
 
     return "\n".join([heading, *(member_details(member) for member in found[:max_members])])
 

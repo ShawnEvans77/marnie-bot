@@ -2,7 +2,9 @@ import asyncio
 import subprocess
 import sys
 
-from .fakes import FakeCtx
+import pytest
+
+from .fakes import FakeCtx, avatar
 
 
 
@@ -66,10 +68,11 @@ def test_pick_with_only_commas_explains_itself(marnie):
     assert "from **no options**" in ctx.sent[0]
 
 
-def test_id_in_dms_only_finds_people_from_shared_servers(marnie, monkeypatch):
+@pytest.mark.parametrize("name", ["id", "pfp"])
+def test_dms_only_find_people_from_shared_servers(marnie, monkeypatch, name):
     from types import SimpleNamespace
 
-    def person(user_id, name): return SimpleNamespace(id=user_id, name=name, global_name=name.title())
+    def person(user_id, name): return SimpleNamespace(id=user_id, name=name, global_name=name.title(), display_avatar=avatar())
 
     ash, gary, riley = person(1, "ash"), person(2, "gary"), person(3, "riley")
     ash.mutual_guilds = [SimpleNamespace(members=[ash, gary])]
@@ -77,8 +80,9 @@ def test_id_in_dms_only_finds_people_from_shared_servers(marnie, monkeypatch):
 
     def ask(query):
         ctx = FakeCtx(author=ash)
-        asyncio.run(marnie.bot.get_command("id")(ctx, query=query))
-        return ctx.sent[0]
+        asyncio.run(marnie.bot.get_command(name)(ctx, query=query))
+        text, options = ctx.calls[0]
+        return text or options["embed"].description
 
-    assert ask("gary") == "**Gary**'s discord id is ``2``."
+    assert ask("gary") == {"id": "**Gary**'s discord id is ``2``.", "pfp": "**Gary**'s profile picture"}[name]
     for query in ("riley", "ril", "<@3>"): assert ask(query).startswith("i couldn't find anybody")

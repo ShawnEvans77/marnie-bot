@@ -6,7 +6,7 @@ Marnie is a Discord bot for people who love Pokemon! I called her Marnie because
 
 If you have a Discord Server based around Pokemon Showdown and you want a bot emulating that site's commands, Marnie is the bot for you!
 
-She has 28 commands. She can look up and compare Pokemon, check movesets, search like Showdown's `/dexsearch` and `/movesearch`, play Who's That Pokemon, make word clouds, and answer questions with Claude. She also says so in chat when someone gets muted, and again when they're back.
+She has 29 commands. She can look up and compare Pokemon, check movesets, search like Showdown's `/dexsearch` and `/movesearch`, play Who's That Pokemon, make word clouds, and answer questions with Claude. She also says so in chat when someone gets muted, and again when they're back.
 
 I try to keep her online as much as I can!
 
@@ -104,6 +104,8 @@ Claude reads and writes times in New York time, which you can change with `time_
 
 All five commands can look at images (PNG, JPG, WebP, and the first frame of a GIF). An image attached to the command, or to the message it replies to, is always sent. Any other image in the messages she reads is only sent if Claude asks to see it, because the question depends on it, and a plain !review never opens any. She looks at 1 image per answer, or 2 for !settle and !review. Each one is shrunk to about 1000 pixels first, which keeps small text readable and costs about 0.3 cents. The photo of a linked X post, or a link straight to an image, works the same way as an uploaded one.
 
+They can look at profile pictures as well, like "!ask what is my profile picture?". When you ask about your own, Marnie's, or that of someone you ping, the picture is sent with the question, up to 2 of them, which costs about 0.14 cents each. For anyone else, Claude asks for it by name, which takes a second request and about doubles the cost of the question. Those count toward the 1 or 2 images she can look at per answer. A plain !review never uses any. Claude can describe a photo of a real person, but it won't say who they are from their face. In a direct message, she can only see your picture and her own.
+
 They can read links too. Discord adds a preview to most links, like an X post's author and text, and Marnie sends those words along with the message, up to 300 characters for each link in the chat, or 1,000 for one in the command or the message it replies to (2,000 for all of them together). In a chat too long to send in full, previews only get a third of the room, or whatever the messages leave if that's more, so links don't push out what people said. That costs about 0.05 cents a link. !settle and !review also check whether a link someone uses as proof really backs up their point. She never opens the page itself, so she can't read a whole article or watch a video, and she only downloads Discord's own copy of a photo.
 
 !settle and !review send up to 100 recent messages from the channel, along with the start of any messages they reply to. If you type any words after either command, the names of up to 100 of the server's members are sent too, so she can tell who you mean.
@@ -172,6 +174,7 @@ All of her commands are as follows, in the same order as !help:
 * !**topmute** - Lists the top 3 most muted members since Marnie last started. People who left the server are not counted.
 * !**uptime** - Says how long Marnie has been online, and when she was last turned on.
 * !**id** {user} - Returns a Discord ID. With no query, it returns your own. With a query, it looks up a username, nickname, or ping.
+* !**pfp** {user} - Shows a profile picture. With no query, it shows your own. With a query, it looks up a username, nickname, or ping. If they have a different picture in the server, it shows that one.
 * !**help** - Shows all of these in Discord, with buttons to flip between pages.
 
 Marnie also announces mutes without being asked. When someone is timed out, she says for how long in the channel they last talked in, or in #general if she doesn't know it or can't post there. She posts again when the timeout ends.

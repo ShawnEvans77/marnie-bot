@@ -14,7 +14,7 @@ from src.constants.api import claude
 from src.constants.output import persona
 from .ai_fakes import (
     ALL_COMMANDS, ASH, BOT, FORBIDDEN, GARY, OTHER, UNAVAILABLE, Clock, FakeAskCtx, is_reply, lookup_call,
-    make_cog, message, prompt_of, reply_to, response, run, unreadable,
+    make_cog, message, prompt_of, reply_to, response, run, tool_names, unreadable,
 )
 
 
@@ -715,7 +715,7 @@ def test_no_lookup_in_dms():
 
     run(cog, ctx, "ask", "hi")
 
-    assert "tools" not in messages.calls[0]
+    assert tool_names(messages.calls[0]) == ["view_profile_picture"]
     assert "look_up_members" not in messages.calls[0]["system"]
 
 

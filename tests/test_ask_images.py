@@ -183,7 +183,7 @@ def test_claude_can_open_an_image_from_the_chat():
     assert ctx.sent == ["it's blue"]
     first, second = messages.calls
     assert "] gary: look [image 1]\n[6:59 am] brock: [image 2]\n</chat>" in first["messages"][0]["content"]
-    assert tool_names(first) == ["look_up_members", "view_image"]
+    assert tool_names(first) == ["look_up_members", "view_image", "view_profile_picture"]
     assert persona.view_image in first["system"]
     (result,) = second["messages"][2]["content"]
     assert result["tool_use_id"] == "call_1" and "is_error" not in result
@@ -199,7 +199,7 @@ def test_images_can_be_opened_in_dms():
     run(cog, ctx, "ask", "what's that?")
 
     assert ctx.sent == ["ok"]
-    assert tool_names(messages.calls[0]) == ["view_image"]
+    assert tool_names(messages.calls[0]) == ["view_image", "view_profile_picture"]
 
 
 @pytest.mark.parametrize("name, opened", [("ask", 1), ("review", 2)])
@@ -252,8 +252,8 @@ def test_a_chat_without_images_costs_nothing_extra():
 
     run(cog, FakeAskCtx(history=[message(GARY, "hi")]), "ask", "hi")
 
-    assert tool_names(messages.calls[0]) == ["look_up_members"]
-    assert "image" not in messages.calls[0]["system"]
+    assert tool_names(messages.calls[0]) == ["look_up_members", "view_profile_picture"]
+    assert persona.images not in messages.calls[0]["system"]
 
 
 def test_reply_quotes_and_forwards_show_images():
