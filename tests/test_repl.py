@@ -551,6 +551,7 @@ def test_markdown():
     assert look.markdown("**a** ``b`` `c` *d* _e_ \\*f\\* x_y_z 2 * 3 * 4").plain == "a b c d e *f* x_y_z 2 * 3 * 4"
     assert look.markdown("**Leftovers\n**Held").plain == "Leftovers\nHeld"
     assert look.markdown("_Fire_").plain == " Fire "
+    assert look.markdown("**at** <t:1798517160:t> `<t:1:t>`").plain == "at monday, december 28, 2026 at 11:06 pm new york time <t:1:t>"
 
 
 def test_type_lists():

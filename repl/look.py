@@ -8,6 +8,7 @@ from rich.panel import Panel
 from rich.spinner import SPINNERS
 from rich.table import Table
 from rich.text import Text
+from src.utils.times import TIMESTAMP, timestamps_to_words
 from . import pictures
 import re
 
@@ -28,6 +29,7 @@ MARKDOWN = re.compile(
     r"|```(?:\w*\n)?(?P<block>.*?)```"
     r"|``(?P<code>.+?)``"
     r"|`(?P<short_code>[^`\n]+)`"
+    rf"|(?P<time>{TIMESTAMP.pattern})"
     r"|\*\*(?P<bold>.+?)\*\*"
     r"|\*(?=\S)(?P<star>[^*\n]+?)(?<=\S)\*"
     r"|(?<!\w)_(?=\S)(?P<under>[^_\n]+?)(?<=\S)_(?!\w)",
@@ -85,7 +87,8 @@ def read_types(text: str, label: str = "") -> list[tuple[str, str]] | None:
 
 
 def markdown(text: str, style: str = "") -> Text:
-    '''Discord's markdown as styled text. A type in italics, like the ones in !dt, becomes a chip.'''
+    '''Discord's markdown as styled text. A type in italics, like the ones in !dt, becomes a chip.
+    Timestamps become normal times.'''
 
     result = Text(style=style)
     end = 0
@@ -99,6 +102,8 @@ def markdown(text: str, style: str = "") -> Text:
             result.append(inside)
         elif kind in ("code", "short_code"):
             result.append(inside, f"bold {PINK}")
+        elif kind == "time":
+            result.append(timestamps_to_words(inside))
         elif kind == "bold":
             piece = markdown(inside)
             piece.stylize(f"bold {SOFT}")

@@ -4,12 +4,13 @@ from ..constants.api import claude
 from .images import images_in
 from .previews import NO_TAGS, link_previews
 from .text import shorten
+from .times import day, sent_at, times_to_timestamps, timestamps_to_words
 import datetime, math, re, time
 
 DISCORD_MESSAGE_LIMIT = 2000
 
-# Code and links, which stop working if their capital letters are changed.
-KEEPS_CAPITALS = re.compile(r"(```.*?```|`[^`\n]*`|https?://\S+)", re.DOTALL)
+# Code and links, which can stop working if they're changed.
+CODE_OR_LINK = re.compile(r"(```.*?```|`[^`\n]*`|https?://\S+)", re.DOTALL)
 
 
 class UsageLimits:
@@ -92,11 +93,12 @@ class UsageLimits:
             self.last_used.pop(user_id, None)
 
 
-def lowercase_outside_code(text: str) -> str:
-    '''Lowercases text, but leaves `inline code`, ```code blocks```, and links alone.'''
+def for_discord(text: str, now: datetime.datetime) -> str:
+    '''Lowercases an answer and turns its times into Discord's timestamps, but leaves `inline code`,
+    ```code blocks```, and links alone.'''
 
-    parts = KEEPS_CAPITALS.split(text)
-    return "".join(part if index % 2 else part.lower() for index, part in enumerate(parts))
+    parts = CODE_OR_LINK.split(text)
+    return "".join(part if index % 2 else times_to_timestamps(part.lower(), now) for index, part in enumerate(parts))
 
 
 def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
@@ -159,14 +161,14 @@ def reply_context(message, by_id: dict, max_characters: int) -> str:
 
 
 def words_of(message, max_preview_characters: int = claude.link_max_characters) -> str:
-    '''What a message says, with names instead of pings, along with any message it forwards.'''
+    '''What a message says, with names and times instead of Discord's codes, along with any message it forwards.'''
 
     words = [words_in(message, max_preview_characters)]
     for forwarded in getattr(message, "message_snapshots", ()):
         text = words_in(forwarded, max_preview_characters)
         if text:
             words.append(f"[forwarded message] {text}")
-    return pings_to_names(" ".join(filter(None, words)), getattr(message, "mentions", ()))
+    return codes_to_words(" ".join(filter(None, words)), getattr(message, "mentions", ()))
 
 
 def words_in(message, max_preview_characters: int) -> str:
@@ -176,7 +178,7 @@ def words_in(message, max_preview_characters: int) -> str:
     text = (getattr(message, "content", None) or "").strip()
     if not text:
         parts = (part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
-        return "\n".join(parts).translate(NO_TAGS)
+        return timestamps_to_words("\n".join(parts)).translate(NO_TAGS)
     return " ".join(filter(None, [text, link_previews(message, max_preview_characters)]))
 
 
@@ -195,7 +197,7 @@ def quoted_message(message, max_characters: int) -> str:
 
 def chat_transcript(messages, prefix: str | None, max_characters: int, max_message_characters: int, people=None,
                     min_people: int = 1, max_quote_characters: int = 80, me=None, replied=None,
-                    images: dict | None = None) -> str | None:
+                    images: dict | None = None, now: datetime.datetime | None = None) -> str | None:
     '''Builds the chat log the AI commands send, oldest first.
 
     messages are discord.py messages, oldest first. Bots, empty messages, and commands (which start with prefix)
@@ -211,6 +213,7 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
     that's more. The rest of the links are kept without one.
     With images (an empty dict), each image is marked like "[image 2]", and the ones in the finished log are
     added to the dict by number.
+    With now (the time of the command), each message starts with when it was sent, like "[9:06 pm]".
     Returns None when there's nothing to send.'''
 
     allowed = None if people is None else {member.id for member in people}
@@ -243,7 +246,8 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
         if not content and not numbered:
             continue
 
-        speaker = f"{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
+        sent = f"[{sent_at(message.created_at, now)}] " if now is not None else ""
+        speaker = f"{sent}{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
         marks = [f"[image {number}]" for number in numbered]
 
         def line(words: str) -> str:
@@ -349,8 +353,8 @@ def request_with_image(text: str | None, only_an_image: str) -> str:
     return f"{only_an_image} {text}".strip()
 
 
-def pings_to_names(text: str, mentions) -> str:
-    '''Swaps each ping for the person's name, so Claude doesn't see a bare id.'''
+def codes_to_words(text: str, mentions) -> str:
+    '''Swaps each ping for the person's name and each timestamp for its time, so Claude doesn't see bare numbers.'''
 
     by_id = {member.id: member for member in mentions}
 
@@ -358,7 +362,7 @@ def pings_to_names(text: str, mentions) -> str:
         member = by_id.get(int(match.group(1)))
         return f"@{name_of(member)}" if member else "@someone"
 
-    return PING.sub(name, text)
+    return timestamps_to_words(PING.sub(name, text))
 
 
 def member_details(member) -> str:
@@ -371,9 +375,9 @@ def member_details(member) -> str:
         details.append(f"server nickname: {member.nick}")
     details.append(f"id: {member.id}")
     if getattr(member, "joined_at", None):
-        details.append(f"joined server: {member.joined_at:%Y-%m-%d}")
+        details.append(f"joined server: {day(member.joined_at)}")
     if getattr(member, "created_at", None):
-        details.append(f"account made: {member.created_at:%Y-%m-%d}")
+        details.append(f"account made: {day(member.created_at)}")
     if getattr(member, "bot", False):
         details.append("is a bot")
     return ", ".join(details)

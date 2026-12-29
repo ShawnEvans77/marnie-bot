@@ -1,7 +1,7 @@
 from discord.ext import commands
 from ...constants.api import claude
 from ...constants.output import command, persona
-from ...utils import ask as ask_utils, images, previews
+from ...utils import ask as ask_utils, images, previews, times
 from ...utils.text import duration
 from yarl import URL
 import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
@@ -150,9 +150,9 @@ def own_previews(ctx) -> str:
 
 
 def with_previews(ctx, text: str) -> str:
-    '''What someone typed after a command, with names instead of pings, and the previews of its links.'''
+    '''What someone typed after a command, in words Claude can read, and the previews of its links.'''
 
-    return " ".join(filter(None, [ask_utils.pings_to_names(text, ctx.message.mentions).strip(), own_previews(ctx)]))
+    return " ".join(filter(None, [ask_utils.codes_to_words(text, ctx.message.mentions).strip(), own_previews(ctx)]))
 
 
 def replied_message(ctx, replied) -> str:
@@ -179,6 +179,18 @@ def request_about(ctx, mode: str, query: str | None, sent: list, post: str) -> s
     if sent:
         return ask_utils.request_with_image(query, persona.only_an_image[mode])
     return query
+
+
+def time_and_place(ctx) -> str:
+    '''What time it is and where the command was used, for the prompt.'''
+
+    now = persona.time.format(now=times.date_and_time(ctx.message.created_at), zone=times.ZONE_NAME)
+    if ctx.guild is None:
+        return f"{now}\n\n{persona.in_dms}"
+
+    # A thread discord.py hasn't heard of yet has no name.
+    channel = getattr(ctx.channel, "name", "unknown")
+    return f"{now}\n\n{persona.in_server.format(channel=channel, server=ctx.guild.name)}"
 
 
 async def say(ctx, content: str):
@@ -283,7 +295,7 @@ class Ask(commands.Cog):
         chat, chat_images = await self.context(ctx, original)
         parts = [chat, persona.comment_instructions, quoted]
         if question and question.strip():
-            said = f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.pings_to_names(question.strip(), ctx.message.mentions)}"
+            said = f"{ask_utils.name_of(ctx.author)} also said: {ask_utils.codes_to_words(question.strip(), ctx.message.mentions)}"
             # Without a reply, the previews are already in the message above.
             parts.append(f"{said} {linked}" if linked and original is not None else said)
 
@@ -334,7 +346,7 @@ class Ask(commands.Cog):
         chat_images = {}
         transcript = ask_utils.chat_transcript(
             history[::-1], None, claude.context_max_characters, claude.context_max_message_characters,
-            me=ctx.me, replied=replied, images=chat_images,
+            me=ctx.me, replied=replied, images=chat_images, now=ctx.message.created_at,
         )
         if transcript is None:
             return "", {}
@@ -651,6 +663,7 @@ class Ask(commands.Cog):
         if unopened and images_left > 0:
             system.append(persona.view_image)
             tools.append(IMAGE_TOOL)
+        system.append(time_and_place(ctx))
 
         options = {"tools": tools} if tools else {}
         messages = [{"role": "user", "content": content}]
@@ -763,7 +776,7 @@ class Ask(commands.Cog):
             text += "..."
 
         # Only the first piece replies (and pings), so a long answer pings once.
-        for number, piece in enumerate(ask_utils.split_message(ask_utils.lowercase_outside_code(text))):
+        for number, piece in enumerate(ask_utils.split_message(ask_utils.for_discord(text, ctx.message.created_at))):
             if number == 0:
                 await say(ctx, piece)
             else:

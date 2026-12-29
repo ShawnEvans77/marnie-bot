@@ -22,7 +22,7 @@ max_tokens = {
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $3, plus a little for member lookups,
+# Worst case for a whole day, with every limit used up: about $3.70, plus a little for member lookups,
 # about $1 more if every answer also looked at as many images as it may, and about 40 cents more if
 # every command had links with very long previews.
 groups = {
@@ -61,12 +61,16 @@ replied_max_characters = 2000
 
 # !ask, !explain, and !comment also read the chat around them, so follow-ups make sense: up to this many
 # messages, sent within this many minutes, and at most this many characters of them.
-# That adds about 0.3 cents to a question in a busy channel, and never more than about 0.5.
+# That adds about 0.6 cents to a question in a busy channel, and never more than about 1.1.
 # A message can be longer here than in !settle, so that a whole !explain answer fits.
-context_limit = 20
+context_limit = 50
 context_minutes = 60
-context_max_characters = 3000
+context_max_characters = 7500
 context_max_message_characters = 1000
+
+# The time zone of the times Claude reads and writes. Her answers use Discord's timestamps, so everyone still
+# sees their own.
+time_zone = "America/New_York"
 
 # !settle and !review read up to this many recent messages in the channel,
 # and send at most this many characters of them.
