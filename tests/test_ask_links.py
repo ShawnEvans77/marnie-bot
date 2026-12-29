@@ -7,9 +7,10 @@ import discord
 import pytest
 from discord.ext import commands
 
+from src.bot.cogs.ask import Request
 from src.constants.api import claude
 from src.constants.output import persona
-from src.utils.images import LinkedImage
+from src.utils.images import ImageError, LinkedImage
 from .ai_fakes import (
     ALL_COMMANDS, ASH, GARY, POST_WORDS, UNAVAILABLE, FakeAskCtx, FakeBot, ask_with, chat_text, color_of,
     make_cog, make_link_cog, message, picture, prompt_of, reply_to, response, run, tool_names, view_call,
@@ -104,6 +105,17 @@ def test_an_uploaded_image_goes_before_a_typed_links_photo():
 
     run(cog, ctx, "ask", f"same as {X_LINK}?")
 
+    sent = [block for block in messages.calls[0]["messages"][0]["content"] if block["type"] == "image"]
+    assert [color_of(image) for image in sent] == ["blue", "red"]
+
+
+def test_a_typed_links_photo_is_the_first_left_out():
+    cog, messages = make_link_cog(response("ok"))
+    original = message(GARY, "look", 7, attachments=[FakeAttachment(1, picture("blue"))])
+    ctx = FakeAskCtx(history=[original], content=f"!explain same as {X_LINK}?", embeds=[x_post()], reference=reply_to(original))
+
+    run(cog, ctx, "explain", f"same as {X_LINK}?")
+
     (image,) = [block for block in messages.calls[0]["messages"][0]["content"] if block["type"] == "image"]
     assert color_of(image) == "blue"
     assert cog.bot.downloads == []
@@ -124,13 +136,38 @@ def test_only_linked_photos_download_one_at_a_time(linked, most):
             return picture()
 
     async def open_three():
-        await asyncio.gather(*(cog.image_block(LinkedImage(PHOTO) if linked else slow) for _ in range(3)))
+        await asyncio.gather(*(cog.image_block(LinkedImage(PHOTO) if linked else slow, Request("ask", "")) for _ in range(3)))
 
     slow = Slow()
     cog, _ = make_cog(response("ok"))
     cog.bot = SimpleNamespace(http=SimpleNamespace(get_from_cdn=slow.read))
     asyncio.run(open_three())
     assert slow.most == most
+
+
+@pytest.mark.parametrize("linked", [True, False])
+def test_the_images_of_one_answer_share_a_time_limit(linked):
+    class Stuck:
+        '''An image that never finishes downloading.'''
+
+        id = size = width = height = 0
+
+        async def read(self, url=None):
+            await asyncio.sleep(60)
+
+    async def open_ten():
+        started = asyncio.get_running_loop().time()
+        for _ in range(10):
+            with pytest.raises(ImageError):
+                await cog.image_block(LinkedImage(PHOTO) if linked else stuck, request)
+        return asyncio.get_running_loop().time() - started
+
+    stuck = Stuck()
+    request = Request("ask", "", download_seconds=0.1)
+    cog, _ = make_cog(response("ok"))
+    cog.bot = SimpleNamespace(http=SimpleNamespace(get_from_cdn=stuck.read))
+    # Ten limits of their own would take a whole second.
+    assert asyncio.run(open_ten()) < 0.7
 
 
 @pytest.mark.parametrize("name", ALL_COMMANDS)

@@ -69,7 +69,8 @@ class Request:
 
     text is what the person typed after the command, which may ask for a length. sent holds the images sent with
     the command, from images_sent, and chat_images the ones in the chat, by number. paid turns True once Claude
-    has responded, even if there turns out to be nothing to post.'''
+    has responded, even if there turns out to be nothing to post. download_seconds is how much longer its images
+    may take to download.'''
 
     mode: str
     prompt: str
@@ -77,6 +78,7 @@ class Request:
     sent: list = field(default_factory=list)
     chat_images: dict = field(default_factory=dict)
     paid: bool = False
+    download_seconds: float = claude.all_images_seconds
 
 
 def make_client():
@@ -272,7 +274,7 @@ async def system_and_tools(ctx, request: Request, images_left: int, unopened: di
     if request.sent or request.chat_images:
         system.append(persona.images)
     if unopened and images_left > 0:
-        system.append(persona.view_image)
+        system.append(persona.view_image.format(count=images_left))
         tools.append(IMAGE_TOOL)
     if pictures_sent or images_left > 0:
         system.append(persona.profile_pictures)
@@ -295,6 +297,15 @@ def image_asked_for(call, chat_images: dict):
 
     number = call.input.get("number") if isinstance(call.input, dict) else None
     return chat_images.get(number) if isinstance(number, int) else None
+
+
+def over_limit(call, limit: int) -> dict:
+    '''Tells Claude that an image wasn't opened because of the limit, so she doesn't say it's broken.'''
+
+    return {
+        "type": "tool_result", "tool_use_id": call.id, "is_error": True,
+        "content": persona.image_limit.format(limit=limit),
+    }
 
 
 async def say(ctx, content: str):
@@ -661,11 +672,13 @@ class Ask(commands.Cog):
         limits.use(ctx.author.id, mode)
         return True
 
-    async def download(self, image) -> bytes:
-        '''Downloads an image. Raises an ImageError if it can't.'''
+    async def download(self, image, request: Request) -> bytes:
+        '''Downloads an image. Raises an ImageError if it can't, or if the request's images already took too long.'''
 
+        clock = asyncio.get_running_loop().time
+        started = clock()
         try:
-            async with asyncio.timeout(claude.image_seconds):
+            async with asyncio.timeout(min(claude.image_seconds, request.download_seconds)):
                 if isinstance(image, images.LinkedImage):
                     # The address is signed, so it only works exactly as Discord wrote it. As plain text,
                     # aiohttp would tidy it first, and Discord would answer 401.
@@ -675,12 +688,14 @@ class Ask(commands.Cog):
         except READ_ERRORS as error:
             log.warning("couldn't download an image: %s, status %s", type(error).__name__, getattr(error, "status", None))
             raise images.ImageError("i couldn't download that image... try again in a bit?") from error
+        finally:
+            request.download_seconds -= clock() - started
 
         if len(data) > claude.image_max_bytes:
             raise images.ImageError(images.TOO_BIG)
         return data
 
-    async def image_block(self, image) -> dict:
+    async def image_block(self, image, request: Request) -> dict:
         '''Downloads an image and shrinks it, for the prompt. Raises an ImageError if it can't.'''
 
         if images.too_big(image):
@@ -689,10 +704,10 @@ class Ask(commands.Cog):
         # Images are opened one at a time, because that takes a lot of memory. Linked ones are also downloaded
         # one at a time, because their size in bytes isn't known before that.
         linked = isinstance(image, images.LinkedImage)
-        data = None if linked else await self.download(image)
+        data = None if linked else await self.download(image, request)
         async with self.image_lock:
             if linked:
-                data = await self.download(image)
+                data = await self.download(image, request)
             data = await asyncio.to_thread(images.shrink, data)
 
         return {
@@ -718,7 +733,7 @@ class Ask(commands.Cog):
             name = f"[image {numbers[image.id]}]" if image.id in numbers else "image"
             label = f"{name} {'from a link ' if linked else ''}sent by {ask_utils.name_of(message.author)}"
             try:
-                blocks += [{"type": "text", "text": f"{label}:"}, await self.image_block(image)]
+                blocks += [{"type": "text", "text": f"{label}:"}, await self.image_block(image, request)]
                 opened = True
             except images.ImageError as error:
                 blocks.append({"type": "text", "text": f"{label}: {persona.image_unopened}"})
@@ -736,7 +751,7 @@ class Ask(commands.Cog):
 
         return blocks
 
-    async def picture_blocks(self, people: list) -> list[dict]:
+    async def picture_blocks(self, people: list, request: Request) -> list[dict]:
         '''The profile pictures a command is about, each with a line saying whose it is. Only the first few are
         sent. The question has words too, so Claude is only told about the others.'''
 
@@ -747,7 +762,7 @@ class Ask(commands.Cog):
                 blocks.append({"type": "text", "text": f"{label} {persona.profile_picture_left_out}"})
                 continue
             try:
-                blocks += [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person))]
+                blocks += [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person), request)]
             except images.ImageError:
                 blocks.append({"type": "text", "text": f"{label} {persona.image_unopened}"})
         return blocks
@@ -766,7 +781,7 @@ class Ask(commands.Cog):
         # In a DM, a ping can't be someone whose picture she may show.
         mentions = ctx.message.mentions if ctx.guild is not None else ()
         pictured = ask_utils.pictures_asked_for(request.text, mentions, ctx.author, ctx.me) if limit else []
-        blocks += await self.picture_blocks(pictured)
+        blocks += await self.picture_blocks(pictured, request)
 
         content = join_parts(request.prompt, length_for(request.mode, request.text))
         if blocks:
@@ -810,18 +825,23 @@ class Ask(commands.Cog):
                 if call.type != "tool_use":
                     continue
                 if call.name == IMAGE_TOOL["name"]:
-                    image = image_asked_for(call, unopened) if images_left > 0 else None
+                    image = image_asked_for(call, unopened)
+                    if image is not None and images_left <= 0:
+                        results.append(over_limit(call, limit))
+                        continue
                     if image is not None:
                         images_left -= 1  # Even if it can't be opened, because downloading it takes time too.
-                    results.append(await self.open_image(call, image))
+                    results.append(await self.open_image(call, image, request))
                 elif call.name == PICTURE_TOOL["name"]:
                     name = call.input.get("name") if isinstance(call.input, dict) else None
                     person = ask_utils.one_member(people_here(ctx), name) if isinstance(name, str) else None
-                    if person is not None and images_left > 0:
+                    if images_left <= 0:
+                        results.append(over_limit(call, limit))
+                    elif person is not None:
                         images_left -= 1
-                        results.append(await self.open_picture(call, person))
+                        results.append(await self.open_picture(call, person, request))
                     else:
-                        results.append(self.no_picture(ctx, call, name, images_left))
+                        results.append(self.no_picture(ctx, call, name))
                 else:
                     results.append(self.run_lookup(ctx, call))
 
@@ -840,7 +860,7 @@ class Ask(commands.Cog):
 
         return {**result, "content": ask_utils.look_up_members(ctx.guild.members, name, claude.member_list_max)}
 
-    async def open_image(self, call, image) -> dict:
+    async def open_image(self, call, image, request: Request) -> dict:
         '''Answers Claude's request to see an image from the chat. image is None when it can't have the one it
         asked for.'''
 
@@ -849,27 +869,25 @@ class Ask(commands.Cog):
             return {**result, "content": "you can't open that image. answer without it", "is_error": True}
 
         try:
-            return {**result, "content": [await self.image_block(image)]}
+            return {**result, "content": [await self.image_block(image, request)]}
         except images.ImageError:
             return {**result, "content": "that image couldn't be opened. answer without it", "is_error": True}
 
-    async def open_picture(self, call, person) -> dict:
+    async def open_picture(self, call, person, request: Request) -> dict:
         '''Answers Claude's request to see someone's profile picture.'''
 
         result = {"type": "tool_result", "tool_use_id": call.id}
         label = f"{ask_utils.name_of(person)}'s profile picture:"
         try:
-            return {**result, "content": [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person))]}
+            return {**result, "content": [{"type": "text", "text": label}, await self.image_block(images.ProfilePicture(person), request)]}
         except images.ImageError:
             return {**result, "content": f"{label} {persona.image_unopened}", "is_error": True}
 
-    def no_picture(self, ctx, call, name, images_left: int) -> dict:
+    def no_picture(self, ctx, call, name) -> dict:
         '''Tells Claude why it can't see a profile picture. When the name was the problem, it gets the people to
         pick from.'''
 
         result = {"type": "tool_result", "tool_use_id": call.id, "is_error": True}
-        if images_left <= 0:
-            return {**result, "content": "you can't look at any more images. answer without it"}
         if not isinstance(name, str):
             return {**result, "content": "use view_profile_picture with a name"}
 

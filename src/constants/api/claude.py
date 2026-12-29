@@ -35,9 +35,10 @@ max_retries = 1
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
 # Worst case for a whole day, with every limit used up: about $3.70, plus a little for member lookups,
-# about $1 more if every answer also looked at as many images as it may, about $1 more if every command
+# about $6 more if every answer also looked at as many images as it may, about $1 more if every command
 # was also about two profile pictures, and about 40 cents more if
-# every command had links with very long previews.
+# every command had links with very long previews. Images are sent again with each later request of the same
+# answer, so looking someone up after opening them adds their cost again.
 groups = {
     "ask": "questions",
     "explain": "questions",
@@ -127,8 +128,10 @@ max_lookups = 2
 # replies to, is sent right away, and so is the photo of a post linked there. The rest of the chat's
 # images are only opened if Claude asks to, and so are profile pictures, except the ones below. A plain !review can't open any, because a channel full of
 # memes would cost too much.
+# !ask is meant to look at every image its answer depends on, so its number is only a safety cap. The chat it
+# reads could hold hundreds, and without a cap one question about all of them could cost dollars.
 max_images = {
-    "ask": 1,
+    "ask": 10,
     "explain": 1,
     "comment": 1,
     "settle": 2,
@@ -162,5 +165,7 @@ image_max_bytes = 20_000_000
 image_max_pixels = 12_500_000
 image_max_jpeg_pixels = 50_000_000
 
-# How long downloading an image may take.
+# How long downloading an image may take, and all the images of one answer together. They're downloaded one
+# after another, so without the second limit, 10 slow ones would keep someone waiting for minutes.
 image_seconds = 15
+all_images_seconds = 30

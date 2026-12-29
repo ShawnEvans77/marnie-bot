@@ -108,18 +108,28 @@ def test_one_broken_image_does_not_stop_the_others():
     assert color_of(image) == "blue"
 
 
-def test_only_so_many_images_are_sent():
+@pytest.mark.parametrize("name, sent", [("ask", 10), ("explain", 1), ("review", 2)])
+def test_only_so_many_images_are_sent(name, sent):
+    pictures = [FakeAttachment(number, picture()) for number in range(sent + 2)]
+    cog, messages = make_cog(response("ok"))
+
+    run(cog, FakeAskCtx(attachments=pictures), name, "which is best?")
+
+    content = messages.calls[0]["messages"][0]["content"]
+    assert [block["type"] for block in content].count("image") == sent
+    assert "2 more of the images they sent were left out" in content[-2]["text"]
+    assert [image.reads for image in pictures] == [1] * sent + [0, 0]
+
+
+def test_ask_sends_every_attached_image():
     pictures = [FakeAttachment(number, picture()) for number in range(3)]
     cog, messages = make_cog(response("ok"))
 
     run(cog, FakeAskCtx(attachments=pictures), "ask", "which is best?")
-    run(cog, FakeAskCtx(attachments=pictures), "review", "which is best?")
 
-    for call, sent in zip(messages.calls, (1, 2)):
-        content = call["messages"][0]["content"]
-        assert [block["type"] for block in content].count("image") == sent
-        assert f"{3 - sent} more of the images they sent were left out" in content[-2]["text"]
-    assert [image.reads for image in pictures] == [2, 1, 0]
+    content = messages.calls[0]["messages"][0]["content"]
+    assert [block["type"] for block in content].count("image") == 3
+    assert not any("left out" in block.get("text", "") for block in content)
 
 
 def test_comment_looks_at_the_message_before_its_own_image():
@@ -184,7 +194,7 @@ def test_claude_can_open_an_image_from_the_chat():
     first, second = messages.calls
     assert "] gary: look [image 1]\n[6:59 am] brock: [image 2]\n</chat>" in first["messages"][0]["content"]
     assert tool_names(first) == ["look_up_members", "view_image", "view_profile_picture"]
-    assert persona.view_image in first["system"]
+    assert persona.view_image.format(count=claude.max_images["ask"]) in first["system"]
     (result,) = second["messages"][2]["content"]
     assert result["tool_use_id"] == "call_1" and "is_error" not in result
     assert color_of(result["content"][0]) == "blue"
@@ -202,18 +212,48 @@ def test_images_can_be_opened_in_dms():
     assert tool_names(messages.calls[0]) == ["view_image", "view_profile_picture"]
 
 
-@pytest.mark.parametrize("name, opened", [("ask", 1), ("review", 2)])
-def test_claude_can_only_open_so_many_images(name, opened):
-    chat = [message(GARY, "", number, attachments=[FakeAttachment(number, picture())]) for number in (1, 2, 3)]
+def view_calls(count):
+    '''A response where Claude opens the chat's first images all at once.'''
+
     calls = view_call(1)
-    calls.content += [view_call(2, "call_2").content[1], view_call(3, "call_3").content[1]]
-    cog, messages = make_cog([calls, response("ok")])
+    calls.content += [view_call(number, f"call_{number}").content[1] for number in range(2, count + 1)]
+    return calls
+
+
+@pytest.mark.parametrize("name, opened", [("ask", 10), ("explain", 1), ("review", 2)])
+def test_claude_can_only_open_so_many_images(name, opened):
+    tried = opened + 2
+    chat = [message(GARY, "", number, attachments=[FakeAttachment(number, picture())]) for number in range(1, tried + 1)]
+    cog, messages = make_cog([view_calls(tried), response("ok")])
 
     run(cog, FakeAskCtx(history=chat), name, "which is best?")
 
     results = messages.calls[1]["messages"][2]["content"]
-    assert [result.get("is_error", False) for result in results] == [False] * opened + [True] * (3 - opened)
+    assert [result.get("is_error", False) for result in results] == [False] * opened + [True] * 2
+    assert [result["tool_use_id"] for result in results] == [f"call_{number}" for number in range(1, tried + 1)]
+    # She's told about the limit, so she doesn't say the image is broken.
+    assert results[-1]["content"] == persona.image_limit.format(limit=opened)
     assert sum(item.attachments[0].reads for item in chat) == opened
+
+
+def test_ask_can_open_both_images_of_one_message():
+    ramen = message(GARY, "eat these", 1, attachments=[FakeAttachment(1, picture("red")), FakeAttachment(2, picture("blue"))])
+    cog, messages = make_cog([view_calls(2), response("ok")])
+
+    run(cog, FakeAskCtx(history=[ramen]), "ask", "can you fact check the ramen claims?")
+
+    results = messages.calls[1]["messages"][2]["content"]
+    assert [color_of(result["content"][0]) for result in results] == ["red", "blue"]
+
+
+def test_a_wrong_image_number_is_not_blamed_on_the_limit():
+    calls = view_call(1)
+    calls.content.append(view_call(9, "call_2").content[1])
+    cog, messages = make_cog([calls, response("ok")])
+
+    run(cog, FakeAskCtx(history=image_chat()), "explain", "what's that?")
+
+    assert "can't open that image" in messages.calls[1]["messages"][2]["content"][1]["content"]
 
 
 @pytest.mark.parametrize("number", [9, "1", None])

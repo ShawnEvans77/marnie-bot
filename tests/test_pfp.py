@@ -135,7 +135,7 @@ def test_your_picture_can_be_compared_with_someone_named():
 def test_an_attached_image_goes_before_a_profile_picture():
     cog, messages = make_cog(response("ok"))
 
-    run(cog, FakeAskCtx(attachments=[FakeAttachment(1, picture("blue"))]), "ask", "is this better than my pfp?")
+    run(cog, FakeAskCtx(attachments=[FakeAttachment(1, picture("blue"))]), "explain", "is this better than my pfp?")
 
     label, image, own_label, own, _ = messages.calls[0]["messages"][0]["content"]
     assert label["text"] == "image sent by ash:" and color_of(image) == "blue"
@@ -198,7 +198,7 @@ def test_an_unclear_name_gets_people_to_pick_from(name):
     ctx = FakeAskCtx()
     ctx.guild.members.append(person(6, "Mark"))
 
-    run(cog, ctx, "ask", "what's that person's pfp?")
+    run(cog, ctx, "explain", "what's that person's pfp?")
 
     assert ctx.sent == ["ok"]
     result = result_of(messages)
@@ -221,11 +221,11 @@ def test_profile_pictures_and_chat_images_share_one_limit():
     calls.content.append(picture_call("gary", "call_2").content[1])
     cog, messages = make_cog([calls, response("ok")])
 
-    run(cog, FakeAskCtx(history=image_chat()), "ask", "which is better?")
+    run(cog, FakeAskCtx(history=image_chat()), "explain", "which is better?")
 
     opened, refused = messages.calls[1]["messages"][2]["content"]
     assert "is_error" not in opened
-    assert refused["is_error"] and "any more images" in refused["content"]
+    assert refused["is_error"] and refused["content"] == persona.image_limit.format(limit=1)
 
 
 def test_a_picture_the_tool_cant_download_gets_an_error_back():

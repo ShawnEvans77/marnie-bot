@@ -157,9 +157,9 @@ def image_results(messages) -> list:
 
 def test_a_wrong_image_number_leaves_the_allowance():
     cog, messages = make_cog([view_call(9), view_call(2), response("ok")])
-    run(cog, FakeAskCtx(history=image_chat()), "ask", "what's that?")
+    run(cog, FakeAskCtx(history=image_chat()), "explain", "what's that?")
 
-    assert claude.max_images["ask"] == 1
+    assert claude.max_images["explain"] == 1
     assert image_results(messages) == [False, True]
 
 
@@ -168,7 +168,7 @@ def test_an_image_that_fails_uses_up_the_allowance():
     fine = message(GARY, "", 2, attachments=[FakeAttachment(2, picture())])
     cog, messages = make_cog([view_call(1), view_call(2), response("ok")])
 
-    run(cog, FakeAskCtx(history=[broken, fine]), "ask", "what's that?")
+    run(cog, FakeAskCtx(history=[broken, fine]), "explain", "what's that?")
 
     assert image_results(messages) == [False, False]
     assert fine.attachments[0].reads == 0
