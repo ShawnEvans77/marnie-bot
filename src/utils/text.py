@@ -1,5 +1,12 @@
 '''Small text helpers.'''
 
+import re
+
+DISCORD_MESSAGE_LIMIT = 2000
+
+# A person pinged in a message's raw text, like <@123> (or the older <@!123>).
+PING = re.compile(r"<@!?(\d+)>")
+
 
 def shorten(text: str, limit: int = 100) -> str:
     '''Cuts long text short with "...". For repeating what someone typed, so the reply always fits in one message.'''
@@ -39,3 +46,41 @@ def join(names: list[str]) -> str:
 
     if len(names) <= 2: return " and ".join(names)
     return f"{', '.join(names[:-1])}, and {names[-1]}"
+
+
+def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
+    '''Splits text into pieces that fit in Discord messages, at paragraph, line, or word breaks when it can.
+    A code block that gets split is closed at the end of one piece and opened again in the next.'''
+
+    pieces = []
+    text = text.strip()
+    closing = "\n```"
+
+    while len(text) > limit:
+        room = limit - len(closing) if "```" in text else limit
+        window = text[:room]
+
+        for separator in ("\n\n", "\n", " "):
+            cut = window.rfind(separator)
+            if cut >= room // 2:
+                break
+        else:
+            cut = room
+
+        piece, text = text[:cut].rstrip(), text[cut:]
+
+        if piece.count("```") % 2 == 0:
+            text = text.lstrip()
+        else:
+            # Only the line break is dropped, because spaces at the start of a line of code matter.
+            text = text.lstrip("\n")
+            language = re.match(r"\w{0,20}(?=\n)|", piece.rpartition("```")[2]).group()
+            piece += closing
+            text = text[3:].lstrip() if text.startswith("```") else f"```{language}\n{text}"
+
+        pieces.append(piece)
+
+    if text:
+        pieces.append(text)
+
+    return pieces

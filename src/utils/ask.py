@@ -2,15 +2,31 @@
 
 from ..constants.api import claude
 from .images import images_in
-from .previews import NO_TAGS, link_previews
-from .text import shorten
+from .previews import INVISIBLE, NO_TAGS, link_previews
+from .text import PING, shorten
 from .times import day, sent_at, times_to_timestamps, timestamps_to_words
+from dataclasses import dataclass
 import datetime, math, re, time
 
-DISCORD_MESSAGE_LIMIT = 2000
+# Code and links, which can stop working if they're changed. An answer that was cut off may lack the closing ```.
+CODE_OR_LINK = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`|https?://\S+)", re.DOTALL)
 
-# Code and links, which can stop working if they're changed.
-CODE_OR_LINK = re.compile(r"(```.*?```|`[^`\n]*`|https?://\S+)", re.DOTALL)
+# The tags in persona.py's prompts and the ones the prompts are built with. An end tag counts even without its >,
+# because Claude could still read it as the end.
+TAG_NAMES = "chat|message|request|members|reply|time|examples"
+PROMPT_TAG = re.compile(
+    rf"<\s*/\s*(?:{TAG_NAMES})\b(?:[^<>]*>)?|<\s*(?:{TAG_NAMES})(?:[\s/][^<>]*)?>", re.IGNORECASE,
+)
+
+# The marks that stand for a link's preview or an image, like [image 2].
+PROMPT_MARK = re.compile(r"\[\s*(?:link\s+preview|image(?![a-z_]))(?:[^\[\]<>]*\])?", re.IGNORECASE)
+
+# What marks Marnie's own messages in the chat, and anything close enough for Claude to mistake for it. It's taken
+# out of names, because in a real test she believed that "marnie [you]" was her.
+YOU_MARK = re.compile(r"[(\[\s]*[(\[]\s*you\s*[)\]]+", re.IGNORECASE)
+
+# What comes between a name and what that person said. A name like "ash :3" is fine.
+SPEAKER_COLON = re.compile(r":(?=\s|$)")
 
 
 class UsageLimits:
@@ -81,12 +97,14 @@ class UsageLimits:
         self.command_counts[user_id, command] = self.command_counts.get((user_id, command), 0) + 1
         self.total_count += 1
 
-    def refund(self, user_id: int, command: str | None = None):
-        '''Takes back one question that failed before it could be answered.'''
+    def refund(self, user_id: int, command: str | None = None, paid: bool = False):
+        '''Takes back one question that didn't get an answer. If it was paid for anyway, it still counts toward
+        everyone's daily total, so nobody can go past what a day may cost by asking for empty answers.'''
 
         if self.user_counts.get(user_id, 0) > 0:
             self.user_counts[user_id] -= 1
-            self.total_count -= 1
+            if not paid:
+                self.total_count -= 1
         if self.command_counts.get((user_id, command), 0) > 0:
             self.command_counts[user_id, command] -= 1
         if command not in self.no_cooldown:
@@ -99,44 +117,6 @@ def for_discord(text: str, now: datetime.datetime) -> str:
 
     parts = CODE_OR_LINK.split(text)
     return "".join(part if index % 2 else times_to_timestamps(part.lower(), now) for index, part in enumerate(parts))
-
-
-def split_message(text: str, limit: int = DISCORD_MESSAGE_LIMIT) -> list[str]:
-    '''Splits text into pieces that fit in Discord messages, at paragraph, line, or word breaks when it can.
-    A code block that gets split is closed at the end of one piece and opened again in the next.'''
-
-    pieces = []
-    text = text.strip()
-    closing = "\n```"
-
-    while len(text) > limit:
-        room = limit - len(closing) if "```" in text else limit
-        window = text[:room]
-
-        for separator in ("\n\n", "\n", " "):
-            cut = window.rfind(separator)
-            if cut >= room // 2:
-                break
-        else:
-            cut = room
-
-        piece, text = text[:cut].rstrip(), text[cut:]
-
-        if piece.count("```") % 2 == 0:
-            text = text.lstrip()
-        else:
-            # Only the line break is dropped, because spaces at the start of a line of code matter.
-            text = text.lstrip("\n")
-            language = re.match(r"\w{0,20}(?=\n)|", piece.rpartition("```")[2]).group()
-            piece += closing
-            text = text[3:].lstrip() if text.startswith("```") else f"```{language}\n{text}"
-
-        pieces.append(piece)
-
-    if text:
-        pieces.append(text)
-
-    return pieces
 
 
 def reply_context(message, by_id: dict, max_characters: int) -> str:
@@ -163,22 +143,23 @@ def reply_context(message, by_id: dict, max_characters: int) -> str:
 def words_of(message, max_preview_characters: int = claude.link_max_characters) -> str:
     '''What a message says, with names and times instead of Discord's codes, along with any message it forwards.'''
 
-    words = [words_in(message, max_preview_characters)]
+    mentions = getattr(message, "mentions", ())
+    words = [words_in(message, mentions, max_preview_characters)]
     for forwarded in getattr(message, "message_snapshots", ()):
-        text = words_in(forwarded, max_preview_characters)
+        text = words_in(forwarded, mentions, max_preview_characters)
         if text:
             words.append(f"[forwarded message] {text}")
-    return codes_to_words(" ".join(filter(None, words)), getattr(message, "mentions", ()))
+    return " ".join(filter(None, words))
 
 
-def words_in(message, max_preview_characters: int) -> str:
+def words_in(message, mentions, max_preview_characters: int) -> str:
     '''A message's text and the previews of its links. Without any text, like Marnie's !dex answers, it's
     what its embeds say.'''
 
-    text = (getattr(message, "content", None) or "").strip()
+    text = typed_words(getattr(message, "content", None) or "", mentions).strip()
     if not text:
         parts = (part for embed in getattr(message, "embeds", ()) for part in (embed.title, embed.description) if part)
-        return timestamps_to_words("\n".join(parts)).translate(NO_TAGS)
+        return codes_to_words("\n".join(parts), mentions).translate(NO_TAGS)
     return " ".join(filter(None, [text, link_previews(message, max_preview_characters)]))
 
 
@@ -188,42 +169,68 @@ def with_images(words: str, message) -> str:
     return " ".join(filter(None, [words, *("[image]" for _ in images_in(message))]))
 
 
+def tagged(tag: str, text: str) -> str:
+    '''Text inside a tag like <chat>, which is how the prompts mark what's only for reading.'''
+
+    return f"<{tag}>\n{text}\n</{tag}>"
+
+
 def quoted_message(message, max_characters: int) -> str:
     '''The message a command replies to, for the prompt. Empty when it has no words or images.'''
 
     words = with_images(shorten(words_of(message, claude.link_sent_max_characters), max_characters), message)
-    return f"<message>\n{name_of(message.author)}: {words}\n</message>" if words else ""
+    return tagged("message", f"{name_of(message.author)}: {words}") if words else ""
+
+
+@dataclass
+class ChatLine:
+    '''One message in the chat log. images holds its images by number.'''
+
+    author_id: int
+    text: str
+    without_previews: str
+    images: dict
 
 
 def chat_transcript(messages, prefix: str | None, max_characters: int, max_message_characters: int, people=None,
                     min_people: int = 1, max_quote_characters: int = 80, me=None, replied=None,
-                    images: dict | None = None, now: datetime.datetime | None = None) -> str | None:
-    '''Builds the chat log the AI commands send, oldest first.
+                    now: datetime.datetime | None = None) -> tuple[str | None, dict]:
+    '''Builds the chat log the AI commands send, and the images marked in it by number, like "[image 2]".
 
-    messages are discord.py messages, oldest first. Bots, empty messages, and commands (which start with prefix)
-    are skipped. Without a prefix, commands are kept. With me (Marnie herself), her own messages are kept, and
-    marked "(you)" because anyone can take her name. Only real messages start a line: a message's other lines are
-    indented, so nobody can fake what someone else said.
-    When the chat is too long, its newest messages are kept. With replied (the message a command replies to), the
-    ones closest to it are kept instead, and it's cut to the length of a quote, because it's also sent in full.
+    messages are discord.py messages, and both they and the log go from oldest to newest. The log is None when
+    there's nothing to send. chat_lines says what goes in it, and fit_lines what is kept when it's too long.
     With people (a list of members), only their messages are kept, and each of them must have said something.
-    Without people, everyone's messages are kept, and at least min_people people must have talked.
-    A Discord reply also shows who it answers and the start of that message.
-    When the chat is too long, link previews get the room its other words leave, or link_chat_share of it if
-    that's more. The rest of the links are kept without one.
-    With images (an empty dict), each image is marked like "[image 2]", and the ones in the finished log are
-    added to the dict by number.
-    With now (the time of the command), each message starts with when it was sent, like "[9:06 pm]".
-    Returns None when there's nothing to send.'''
+    Without people, everyone's messages are kept, and at least min_people people must have talked.'''
 
     allowed = None if people is None else {member.id for member in people}
+    lines, middle = chat_lines(messages, prefix, max_message_characters, allowed, max_quote_characters, me, replied, now)
+
+    authors = {line.author_id for line in lines}
+    if len(authors) < min_people or (allowed is not None and authors != allowed):
+        return None, {}
+
+    kept = fit_lines(lines, middle, max_characters)
+    images = {number: image for line in kept for number, image in line.images.items()}
+    return "\n".join(line.text for line in kept) or None, images
+
+
+def chat_lines(messages, prefix: str | None, max_message_characters: int, allowed: set | None, max_quote_characters: int,
+               me, replied, now: datetime.datetime | None) -> tuple[list[ChatLine], int]:
+    '''Turns messages into lines, and says which line is the middle of the chat: the message a command replies to
+    (replied), or else the end.
+
+    Bots, empty messages, and commands (which start with prefix) are skipped, and so is everyone whose id isn't
+    in allowed, unless that's None. Without a prefix, commands are kept.
+    With me (Marnie herself), her own messages are kept, and marked "(you)" because anyone can take her name.
+    Only real messages start a line: a message's other lines are indented, so nobody can fake what someone else said.
+    The replied message is cut to the length of a quote, because it's also sent in full.
+    A Discord reply also shows who it answers and the start of that message.
+    With now (the time of the command), each line starts with when it was sent, like "[9:06 pm]".'''
+
     by_id = {getattr(message, "id", None): message for message in messages}
     lines = []
-    lines_without_previews = []
-    line_images = []
     image_count = 0
-    authors = set()
-    middle = len(messages)
+    middle = len(messages)  # Past the last line, so the newest are the closest.
 
     for message in messages:
         longest = max_message_characters
@@ -239,12 +246,13 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
             continue
 
         content = shorten(words_of(message), longest)
-        if prefix is not None and content.startswith(prefix):
+        if prefix is not None and is_command(content, prefix):
             continue
 
-        numbered = dict(enumerate(images_in(message), image_count + 1)) if images is not None else {}
+        numbered = dict(enumerate(images_in(message), image_count + 1))
         if not content and not numbered:
             continue
+        image_count += len(numbered)
 
         sent = f"[{sent_at(message.created_at, now)}] " if now is not None else ""
         speaker = f"{sent}{name_of(author)}{' (you)' if is_me else ''}{reply_context(message, by_id, max_quote_characters)}"
@@ -253,43 +261,46 @@ def chat_transcript(messages, prefix: str | None, max_characters: int, max_messa
         def line(words: str) -> str:
             return f"{speaker}: {' '.join(filter(None, [words, *marks]))}".replace("\n", "\n  ")
 
-        lines.append(line(content))
-        lines_without_previews.append(line(shorten(words_of(message, 0), longest)))
-        line_images.append(numbered)
-        image_count += len(numbered)
-        authors.add(author.id)
+        lines.append(ChatLine(author.id, line(content), line(shorten(words_of(message, 0), longest)), numbered))
 
-    if len(authors) < min_people or (allowed is not None and authors != allowed):
-        return None
+    return lines, middle
+
+
+def is_command(text: str, prefix: str) -> bool:
+    '''True for "!dt snom", but not for "!!! wrong" or "!".'''
+
+    return text.startswith(prefix) and text[len(prefix):][:1].isalpha()
+
+
+def fit_lines(lines: list[ChatLine], middle: int, max_characters: int) -> list[ChatLine]:
+    '''The lines closest to the middle one that fit in max_characters, in their old order.
+
+    When they don't all fit, link previews get the room the other words leave, or link_chat_share of it if
+    that's more. The rest of the links are kept without one.'''
 
     closest = sorted(range(len(lines)), key=lambda index: abs(index - middle))
-    if sum(len(line) + 1 for line in lines) > max_characters:
-        words_length = sum(len(line) + 1 for line in lines_without_previews)
+
+    if sum(len(line.text) + 1 for line in lines) > max_characters:
+        words_length = sum(len(line.without_previews) + 1 for line in lines)
         preview_room = max(max_characters * claude.link_chat_share, max_characters - words_length)
         for index in closest:
-            preview_length = len(lines[index]) - len(lines_without_previews[index])
+            line = lines[index]
+            preview_length = len(line.text) - len(line.without_previews)
             if preview_length > preview_room:
-                lines[index] = lines_without_previews[index]
+                line.text = line.without_previews
             else:
                 preview_room -= preview_length
 
     kept = []
     used = 0
     for index in closest:
-        used += len(lines[index]) + 1
+        used += len(lines[index].text) + 1
         if used > max_characters:
             break
         kept.append(index)
 
-    if images is not None:
-        for index in sorted(kept):
-            images.update(line_images[index])
+    return [lines[index] for index in sorted(kept)]
 
-    return "\n".join(lines[index] for index in sorted(kept)) or None
-
-
-# A person pinged in a message's raw text, like <@123> (or the older <@!123>).
-PING = re.compile(r"<@!?(\d+)>")
 
 # Words that only join two pings, like "@ash vs @gary".
 JOINERS = {"and", "v", "vs", "versus", "or", "with"}
@@ -315,7 +326,10 @@ def has_words(text: str | None) -> bool:
 
 NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
 
-SENTENCE_COUNT = re.compile(rf"\b(\d{{1,3}}|{'|'.join(NUMBER_WORDS)})[ -]sentences?\b", re.IGNORECASE)
+# Before a number, these mean sentences that already exist, like "the difference between these 2 sentences".
+NOT_A_LENGTH = ("these", "those", "the", "between", "my", "his", "her", "their", "first", "last", "other", "following")
+
+SENTENCE_COUNT = re.compile(rf"{''.join(rf'(?<!\b{word}\s)' for word in NOT_A_LENGTH)}\b(\d{{1,3}}|{'|'.join(NUMBER_WORDS)})[ -]sentences?\b", re.IGNORECASE)
 
 
 def sentences_asked_for(text: str | None) -> int | None:
@@ -343,14 +357,35 @@ def only_asks_for_length(text: str | None) -> bool:
     return bool((text or "").strip()) and all(word in LENGTH_WORDS for word in words)
 
 
+def without_links(text: str) -> str:
+    return " ".join(word for word in text.split() if "://" not in word)
+
+
 def request_with_image(text: str | None, only_an_image: str) -> str:
     '''What someone typed with an image or a link. If that doesn't say what they want, only_an_image goes in front.'''
 
     text = (text or "").strip()
-    words = " ".join(word for word in text.split() if "://" not in word)
+    words = without_links(text)
     if has_words(words) and not only_asks_for_length(words):
         return text
     return f"{only_an_image} {text}".strip()
+
+
+def without_marks(text: str) -> str:
+    '''Text someone typed, with the tags and marks that prompts use written another way, like ‹chat› and (image 2).
+    Otherwise it could end the chat early, or show a link preview or an image that isn't there.'''
+
+    def rewrite(match) -> str:
+        return match[0].translate(NO_TAGS)
+
+    return PROMPT_MARK.sub(rewrite, PROMPT_TAG.sub(rewrite, INVISIBLE.sub("", text)))
+
+
+def typed_words(text: str, mentions) -> str:
+    '''What someone typed, for a prompt: without the marks prompts use, and with names and times instead of
+    Discord's codes.'''
+
+    return codes_to_words(without_marks(text), mentions)
 
 
 def codes_to_words(text: str, mentions) -> str:
@@ -368,11 +403,11 @@ def codes_to_words(text: str, mentions) -> str:
 def member_details(member) -> str:
     '''Everything the member lookup tells Claude about one person, on one line.'''
 
-    details = [f"shown as: {member.display_name}", f"username: {member.name}"]
-    if getattr(member, "global_name", None):
-        details.append(f"account display name: {member.global_name}")
-    if getattr(member, "nick", None):
-        details.append(f"server nickname: {member.nick}")
+    details = [f"shown as: {clean_name(member.display_name) or member.name}", f"username: {member.name}"]
+    if global_name := clean_name(getattr(member, "global_name", None)):
+        details.append(f"account display name: {global_name}")
+    if nick := clean_name(getattr(member, "nick", None)):
+        details.append(f"server nickname: {nick}")
     details.append(f"id: {member.id}")
     if getattr(member, "joined_at", None):
         details.append(f"joined server: {day(member.joined_at)}")
@@ -415,14 +450,26 @@ def member_list(members, max_members: int) -> str:
 
         shown = name_of(member)
         others = []
-        for other in (getattr(member, "global_name", None), member.name):
-            if other and other.lower() != shown and other.lower() not in others:
-                others.append(other.lower())
+        for name in (getattr(member, "global_name", None), member.name):
+            other = clean_name(name).lower()
+            if other and other != shown and other not in others:
+                others.append(other)
 
         lines.append(f"{shown} (also called {', '.join(others)})" if others else shown)
 
     return "\n".join(lines[:max_members])
 
 
+def clean_name(name: str | None) -> str:
+    '''A name on one line, without the marks prompts use, so it can't pass for anything else in one.
+    Empty when nothing is left.'''
+
+    words = SPEAKER_COLON.sub("", without_marks(name or ""))
+    return " ".join(YOU_MARK.sub(" ", words).split())
+
+
 def name_of(member) -> str:
-    return (getattr(member, "display_name", None) or member.name).lower()
+    '''What to call someone in a prompt: their display name, or their username if that has nothing to show.'''
+
+    name = clean_name(getattr(member, "display_name", None)) or clean_name(getattr(member, "name", None))
+    return name.lower() or "someone"

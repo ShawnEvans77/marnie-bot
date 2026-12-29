@@ -1,5 +1,5 @@
 from discord.ext import commands
-from ..helpers import display_name, find_member, safe_name
+from ..helpers import NO_HISTORY, display_name, find_member, safe_name
 from ...utils import word_counts
 from ...utils.text import shorten
 from collections import Counter
@@ -7,7 +7,6 @@ import discord, asyncio, logging
 
 # A full window takes about 6 MB, and Render's free tier only has 512 MB.
 MAX_WINDOWS = 20
-NO_HISTORY = "sorry, i'm not allowed to read this channel's message history..."
 
 
 class ChatStats(commands.Cog):

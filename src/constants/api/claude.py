@@ -17,6 +17,18 @@ max_tokens = {
     "review": 2500,
 }
 
+# How long one request to the API may take. The longest answer is 2,500 tokens, which takes 100 seconds even at
+# a slow 25 tokens a second. The rest is for reading the prompt and its images, and for a fallback model
+# starting over in the same request. The library's own limit is 10 minutes, too long to leave someone waiting.
+request_seconds = 180
+
+# How long connecting may take, so an outage is noticed right away.
+connect_seconds = 5
+
+# How many times the library retries a request that failed or took too long. Only once, because a request that
+# took too long may still be charged for.
+max_retries = 1
+
 # Spending limits. Each command belongs to one group, and each group has its own
 # cooldown per person, daily limit per person, and daily limit for the whole bot.
 # A use counts as soon as the command is typed, and is given back if the answer fails.

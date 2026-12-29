@@ -1,7 +1,9 @@
 '''Small helpers shared by more than one cog.'''
 
-from ..utils.ask import PING, split_message
+from ..utils.text import PING, split_message
 import discord
+
+NO_HISTORY = "sorry, i'm not allowed to read this channel's message history..."
 
 
 def display_name(user) -> str:
