@@ -126,31 +126,13 @@ Marnie implements [fuzzy string matching](https://en.wikipedia.org/wiki/Approxim
 
 She works in direct messages too, but !muted, !mutecount, !topmute, !settle, and !review only work in a server.
 
-<img src="docs/weak-shiny.webp" alt="Marnie's replies to !weak abomasnow, listing its weaknesses, resistances, and immunities, and to !shiny raichu-alola, a picture of shiny Alolan Raichu" width="100%">
+<img src="docs/weak.webp" alt="Marnie's reply to !weak abomasnow, listing its weaknesses, resistances, and immunities" width="100%">
 <img src="docs/dt.webp" alt="Marnie's reply to !dt morpeko, listing its dex number, type, weight, stats, and ability" width="100%">
+<img src="docs/sprite.webp" alt="Marnie's reply to !sprite raichu alola, a picture of Alolan Raichu" width="100%">
 <img src="docs/typo.webp" alt="Marnie correcting !dt sliiimethrower to Flamethrower and showing the move" width="100%">
 <img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="100%">
-
-`!compare garchomp, dragonite`
-
-<img src="docs/compare.webp" alt="Garchomp and Dragonite side by side, each on its own shade of purple" width="100%">
-
-```
-108 ░█████ < HP    ████░░  91
-130 ██████   ATK > ██████ 134
- 95 ░░████   DEF   ████░░  95
- 80 ░░████   SPA > ████░░ 100
- 85 ░░████   SPD > ████░░ 100
-102 ░█████ < SPE   ████░░  80
-       600   BST   600
-```
-
 <img src="docs/ask.webp" alt="Marnie suggesting a curry with rice for dinner, or eggs on toast" width="100%">
 <img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="100%">
-
-`!wtp`
-
-<img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="100%">
 
 ## Commands
 
