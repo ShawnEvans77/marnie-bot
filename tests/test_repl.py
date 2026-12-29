@@ -115,7 +115,7 @@ def test_typos_are_forgiven_like_in_discord(repl, web):
     assert 'hmm... "snomm"? guess you meant snom.' in repl.run("dt snomm")
 
 
-@pytest.mark.parametrize("name", ["dt", "dex", "compare", "weak", "learn", "ds", "ms", "sprite", "shiny", "art", "pick"])
+@pytest.mark.parametrize("name", ["dt", "dex", "compare", "weak", "coverage", "learn", "ds", "ms", "sprite", "shiny", "art", "pick"])
 def test_commands_without_a_query_explain_themselves(repl, name):
     assert f"!{name}" in repl.run(name)
     assert f"``!{name} " in repl.repl.last.messages[0].content
@@ -576,7 +576,7 @@ def test_command_suggestions():
 
 @pytest.mark.parametrize("typed, expected", [
     ("dt morpeko-f", "morpeko-full-belly"), ("!dex ice sca", "ice-scales"), ("sprite snor", "snorlax"), ("weak fir", "fire"),
-    ("weak fire/fly", "flying"), ("learn pika", "pikachu"), ("learn gen4, pika", "pikachu"), ("learn pikachu, sur", "surf"),
+    ("weak fire/fly", "flying"), ("coverage ice, earthq", "earthquake"), ("learn pika", "pikachu"), ("learn gen4, pika", "pikachu"), ("learn pikachu, sur", "surf"),
     ("ds fire, volt sw", "volt switch"), ("ds !wat", "water"), ("compare snom, frosm", "frosmoth"), ("ms fire, prio", "priority"), ("ms garcho", "garchomp"), ("/raw dt snor", "snorlax"),
 ])
 def test_query_suggestions(typed, expected):

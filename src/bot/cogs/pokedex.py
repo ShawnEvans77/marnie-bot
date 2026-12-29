@@ -1,7 +1,8 @@
 from discord.ext import commands
 from .. import compare_embed, dex_embed, ds_embed, ms_embed
 from ..helpers import send_text
-from ...utils import compare, dex, dexsearch, game_lists, learn, lookups, movesearch
+from ...constants.output import dex as d
+from ...utils import compare, coverage, dex, dexsearch, game_lists, learn, lookups, movesearch
 import discord, asyncio, io, aiohttp
 
 NO_MENTIONS = discord.AllowedMentions.none()
@@ -15,7 +16,7 @@ async def lookup(function, *args):
 
 
 class Pokedex(commands.Cog):
-    '''Pokemon lookups: !dt, !dex, !compare, !weak, !learn, !ds, !ms, sprites, and art.'''
+    '''Pokemon lookups: !dt, !dex, !compare, !weak, !coverage, !learn, !ds, !ms, sprites, and art.'''
 
     def __init__(self, bot: commands.Bot):
         self.session = None
@@ -128,6 +129,36 @@ class Pokedex(commands.Cog):
             await ctx.send(await lookup(lookups.weaker.weak, *names))
         else:
             await ctx.send("how can i do ``!weak`` on **nothing**? give me a pokemon, or one or two types, like ``!weak morpeko`` or ``!weak fire/flying``.")
+
+    @commands.command(name="coverage", aliases=["cover"])
+    async def type_coverage(self, ctx, *, query: str = None):
+        '''The best matchups of some moves or types, like Showdown's /coverage. "all" asks for the table of
+        every type combination. Showdown never posts that one publicly, so in a server it goes to DMs.'''
+
+        if query is None:
+            await ctx.send("how can i do ``!coverage`` on **nothing**? give me up to four moves or attacking types, and i'll show the best effectiveness match-up against all defending types, like ``!coverage ice beam, earthquake``. you can put a gen first, like ``!coverage gen4, ice``, and ``all`` gets you a table of all type combinations.")
+            return
+
+        try:
+            result = await asyncio.to_thread(coverage.coverage, query)
+        except dexsearch.SearchError as error:
+            await ctx.send(str(error), allowed_mentions=NO_MENTIONS)
+            return
+
+        if not result.show_table:
+            await ctx.send(coverage.build_text(result))
+            return
+
+        in_dm = ctx.guild is None
+        picture = await asyncio.to_thread(coverage.draw_table, result, d.type_colors)
+
+        try:
+            await (ctx if in_dm else ctx.author).send(coverage.table_text(result), file=discord.File(io.BytesIO(picture), "coverage.png"))
+        except discord.Forbidden:
+            await ctx.send("i tried to dm you, but i couldn't... can you open your dms for me?")
+            return
+
+        if not in_dm: await ctx.send("check your dms, i've sent you the table.")
 
     @commands.command()
     async def learn(self, ctx, *, query: str = None):

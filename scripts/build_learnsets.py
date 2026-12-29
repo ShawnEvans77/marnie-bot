@@ -1,4 +1,4 @@
-'''Rebuilds Marnie's copy of Pokemon Showdown's data, which !learn, !ds, and !ms read.
+'''Rebuilds Marnie's copy of Pokemon Showdown's data, which !learn, !ds, !ms, and !coverage read.
 
 Showdown keeps its data as TypeScript object literals. This script downloads those files, reads
 them with a small parser written for that subset of JavaScript, keeps only what those
@@ -12,6 +12,7 @@ commands need, and writes plain JSON to assets/json/:
     typechart.json  {defending type: {attacking type: 0 normal, 1 weak, 2 resists, 3 immune}}
     dexsearch.json  {species id: {name, types, tier, baseStats, ...}}, every Pokemon /dexsearch looks at
     movesearch.json {move id: {name, type, category, basePower, flags, ...}}, every move /movesearch looks at
+    coverage.json   {"typecharts": {gen: {types, damageTaken}}, "moves": {gen: {move id: {type, damages, ...}}}}
 
 Run it from the repo root with:  py -m scripts.build_learnsets
 Like the CSVs, the JSON is a snapshot that only changes when this is run and the result committed.'''
@@ -24,9 +25,12 @@ BASE_URL = ROOT_URL + "data/"
 OUT_DIR = os.path.join("assets", "json")
 
 # Moves whose type matchups are changed by code (onEffectiveness), which src/utils/dexsearch.py
-# copies by hand. The build warns if Showdown adds another one.
+# and src/utils/coverage.py copy by hand. The build warns if Showdown adds another one.
 EFFECTIVENESS_MOVES = {'flyingpress', 'freezedry', 'thousandarrows'}
 
+
+# The older gens whose folder in data/mods/ has its own type chart. The others use the next gen's.
+TYPECHART_GENS = (8, 6, 5, 2, 1)
 
 # Stands in for a value the parser skips, like a function or a regex.
 SKIPPED = object()
@@ -476,6 +480,67 @@ def build_typechart(typechart: dict) -> dict:
     }
 
 
+def inherit(parent: dict, child: dict) -> dict:
+    '''Lays an older gen's data over the next gen's, the way Showdown's loadData does. The child's entries
+    come first, which is why older gens list their types in a different order.'''
+
+    merged = {}
+
+    for key, entry in child.items():
+        if entry is None: continue
+        if entry.get("inherit"): entry = {**parent.get(key, {}), **{name: value for name, value in entry.items() if name != "inherit"}}
+        merged[key] = entry
+
+    return merged | {key: entry for key, entry in parent.items() if key not in child}
+
+
+def parse_power_moves(text: str) -> dict:
+    '''Parses a moves.ts, and marks the moves whose power is worked out by code (basePowerCallback),
+    since the parser drops functions.'''
+
+    moves, current = parse_export(text, "Moves"), None
+
+    for line in text.splitlines():
+        if match := re.match(r"\t(\w+): \{", line): current = match.group(1)
+        elif match := re.match(r"\t\tbasePowerCallback(.*)", line):
+            moves[current]["basePowerCallback"] = not match.group(1).startswith((": undefined", ": null"))
+
+    return moves
+
+
+def build_coverage(moves_texts: dict[int, str], typechart_texts: dict[int, str]) -> dict:
+    '''Builds what /coverage checks, for every gen. Both arguments are {gen: file}, and need gen 9.
+    Gen 9 lists every move, and older gens only list the moves that were different.'''
+
+    moves, typechart = {}, {}
+    result = {"typecharts": {}, "moves": {}}
+
+    for gen in range(9, 0, -1):
+        moves = inherit(moves, parse_power_moves(moves_texts[gen]))
+        if gen in typechart_texts: typechart = inherit(typechart, parse_export(typechart_texts[gen], "TypeChart"))
+
+        result["typecharts"][str(gen)] = {
+            "types": [type_id.capitalize() for type_id, entry in typechart.items() if not entry.get("isNonstandard")],
+            "damageTaken": {
+                type_name: {attacker: code for attacker, code in codes.items() if code}
+                for type_name, codes in build_typechart(typechart).items()
+            },
+        }
+
+        details = {
+            move_id: {
+                "type": entry["type"],
+                "damages": bool(entry.get("basePower") or entry.get("basePowerCallback")),
+                "ignoresImmunity": entry.get("ignoreImmunity", entry["category"] == "Status") not in (False, None),
+            }
+            for move_id, entry in moves.items()
+        }
+        newest = result["moves"].get("9", {})
+        result["moves"][str(gen)] = {move_id: entry for move_id, entry in details.items() if entry != newest.get(move_id)}
+
+    return result
+
+
 def js_to_id(value) -> str:
     '''Showdown's toID, which turns anything that isn't a string or a number (like a list) into "".'''
 
@@ -628,7 +693,7 @@ def check_effectiveness_moves(moves_text: str):
         if line.startswith("\t\tonEffectiveness("): found.add(current)
 
     if found != EFFECTIVENESS_MOVES:
-        print(f"WARNING: moves with onEffectiveness changed to {sorted(found)}; update src/utils/dexsearch.py")
+        print(f"WARNING: moves with onEffectiveness changed to {sorted(found)}; update src/utils/dexsearch.py and coverage.py")
 
 
 def download(filename: str, base_url: str = BASE_URL) -> str:
@@ -644,7 +709,10 @@ def main():
     aliases_raw = parse_export(download("aliases.ts"), "Aliases")
     formats_data_raw = parse_export(download("formats-data.ts"), "FormatsData")
     abilities_raw = parse_export(download("abilities.ts"), "Abilities")
-    typechart_raw = parse_export(download("typechart.ts"), "TypeChart")
+    typechart_text = download("typechart.ts")
+    typechart_raw = parse_export(typechart_text, "TypeChart")
+    old_moves_texts = {gen: download(f"mods/gen{gen}/moves.ts") for gen in range(1, 9)}
+    old_typechart_texts = {gen: download(f"mods/gen{gen}/typechart.ts") for gen in TYPECHART_GENS}
     lc_banlist = parse_format_banlist(download("config/formats.ts", ROOT_URL), "[Gen 9] LC")
 
     check_effectiveness_moves(moves_text)
@@ -658,12 +726,13 @@ def main():
     dexsearch = build_dexsearch(pokedex_raw, formats_data_raw, learnsets_raw, alias_ids, lc_banlist)
     typechart = build_typechart(typechart_raw)
     movesearch = build_movesearch(moves_raw, moves_text)
+    coverage = build_coverage({9: moves_text, **old_moves_texts}, {9: typechart_text, **old_typechart_texts})
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
     outputs = (("learnsets.json", learnsets), ("species.json", species), ("moves.json", moves), ("aliases.json", aliases),
                ("abilities.json", abilities), ("typechart.json", typechart), ("dexsearch.json", dexsearch),
-               ("movesearch.json", movesearch))
+               ("movesearch.json", movesearch), ("coverage.json", coverage))
 
     for filename, data in outputs:
         with open(os.path.join(OUT_DIR, filename), "w", encoding="utf-8", newline="\n") as file:

@@ -1,6 +1,7 @@
 '''Marnie's help menu: one embed per page, with buttons to flip between pages.'''
 
 from ..constants.output import dex, help as h
+from ..utils.text import split_message
 import discord
 
 timeout_seconds = 120
@@ -31,7 +32,8 @@ def build_embeds(prefix: str, avatar_url: str | None = None) -> list[discord.Emb
 
 
 def build_text_pages(prefix: str) -> list[str]:
-    '''Builds the same pages as plain messages, for channels where Marnie can't send embeds.'''
+    '''Builds the same pages as plain messages, for channels where Marnie can't send embeds.
+    A page that's too long for one message is split between commands.'''
 
     texts = []
 
@@ -42,7 +44,7 @@ def build_text_pages(prefix: str) -> list[str]:
             name, _, arguments = usage.partition(" ")
             lines.append(f"* {prefix}**{name}**{' ' + arguments if arguments else ''} - {description}")
 
-        texts.append("\n".join(lines))
+        texts += split_message("\n".join(lines))
 
     return texts
 

@@ -61,11 +61,13 @@ def test_embed_fields_show_the_prefix_and_usage():
 def test_text_pages_fit_in_discord_messages():
     texts = help_menu.build_text_pages("!")
 
-    assert len(texts) == 3
+    assert len(texts) == 4
     assert all(len(text) <= 2000 for text in texts)
     assert "* !**dt** {query} - " in texts[0]
-    assert "* !**wtp** - " in texts[1]
-    assert "* !**ask** {question} - " in texts[2]
+    # The Pokemon page is too long for one message, so it's split between two commands.
+    assert texts[1].startswith("* !**")
+    assert "* !**wtp** - " in texts[2]
+    assert "* !**ask** {question} - " in texts[3]
 
 
 def test_buttons_flip_pages_and_switch_off_at_the_ends():

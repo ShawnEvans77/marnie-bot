@@ -19,6 +19,7 @@ SLASH_COMMANDS = {
 DESCRIPTIONS = {usage.partition(" ")[0]: text for page in h.pages for _, usage, text in page["commands"]}
 DESCRIPTIONS["help"] = "lists everything that works in here."
 # There are no DMs in a terminal.
+DESCRIPTIONS["coverage"] = DESCRIPTIONS["coverage"].replace("i'll dm you a table", "i'll show you a table")
 DESCRIPTIONS["ds"] = DESCRIPTIONS["ds"].replace("i'll dm you every result", "i'll show you every result")
 
 
@@ -97,6 +98,8 @@ def split_query(name: str, query: str) -> tuple[str, list[tuple[str, str]]]:
     if name == "weak":
         pieces = re.split(r"[,/]", query)
         return pieces[-1], names_of("type") if len(pieces) > 1 else names_of("type", "pokemon")
+    if name == "coverage":
+        return re.split(r"[,/+]", query)[-1], names_of("type", "move") + [("all", "search")]
     if name == "learn":
         *before, last = query.split(",")
         if not [piece for piece in before if not piece.strip().lower().startswith("gen")]:
