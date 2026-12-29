@@ -111,6 +111,13 @@ link_seconds = 4
 # members are sent too, so Claude can tell who they mean.
 member_list_max = 100
 
+# Every AI command in a server is sent the names of at most this many channels. A server with 20 channels adds
+# about 100 tokens to a request, which is about 0.05 cents.
+channel_list_max = 100
+
+# How long to wait for Discord to send a server's members, when Marnie doesn't have all of them yet.
+member_seconds = 5
+
 # In a server, every AI command may look up members (usernames, nicknames, ids) when it
 # needs to know who someone is, and any of them may open an image from the chat. Each time
 # is one more request, usually about a cent, and this is the most of them per answer.

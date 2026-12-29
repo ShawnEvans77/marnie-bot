@@ -14,7 +14,7 @@ CODE_OR_LINK = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`|https?://\S+)", re.DOTAL
 # The tags the prompts use, except <time>, which is a real HTML tag and can't end anything. Only lowercase ones
 # count, because people paste code like List<Message>. An end tag counts even without its >, because Claude could
 # still read it as the end.
-TAG_NAMES = "chat|message|request|members|reply|examples"
+TAG_NAMES = "chat|message|request|members|channels|reply|examples"
 PROMPT_TAG = re.compile(
     rf"<\s*/\s*(?:{TAG_NAMES})\b(?:[^<>]*>)?|<\s*(?:{TAG_NAMES})(?:\s+\w+\s*=[^<>]*|\s*/?)>",
 )
@@ -458,6 +458,51 @@ def member_list(members, max_members: int) -> str:
         lines.append(f"{shown} (also called {', '.join(others)})" if others else shown)
 
     return "\n".join(lines[:max_members])
+
+
+# Discord's names for kinds of channels that people call something else.
+CHANNEL_KINDS = {"news": "announcement", "stage_voice": "stage"}
+
+
+def interchangeable(members, channels) -> list:
+    '''One member from each group that can see exactly the same channels, so a big server is quick to check.
+
+    Two people see the same channels when they have the same roles, unless one of them owns the server or a
+    channel has a permission just for them.'''
+
+    personal = {target.id for channel in channels for target in channel.overwrites}
+    groups = {}
+    for member in members:
+        alone = member.id in personal or member.id == member.guild.owner_id
+        groups.setdefault(member.id if alone else frozenset(role.id for role in member.roles), member)
+    return list(groups.values())
+
+
+def shared_channels(here, asker, members, channels) -> list:
+    '''The channels that everyone who can read an answer posted in this channel (here) can also see, from top to
+    bottom. Otherwise an answer could give away a private channel. Bots don't count as readers.'''
+
+    channels = [channel for channel in channels if str(channel.type) != "category"]
+    people = interchangeable([member for member in members if not member.bot], channels)
+    readers = [asker, *(member for member in people if here.permissions_for(member).view_channel)]
+
+    seen = [channel for channel in channels if all(channel.permissions_for(reader).view_channel for reader in readers)]
+    return sorted(seen, key=lambda channel: channel.position)
+
+
+def channel_list(channels, max_channels: int) -> str:
+    '''Channels for a prompt, one per line, like "voice: lounge".'''
+
+    lines = []
+    for channel in channels[:max_channels]:
+        kind = CHANNEL_KINDS.get(str(channel.type), str(channel.type))
+        # Lowercase comes first, for the same reason as in name_of.
+        lines.append(f"{kind}: {clean_name(channel.name.lower()) or 'unknown'}")
+
+    left_out = len(channels) - max_channels
+    if left_out > 0:
+        lines.append(f"(and {left_out} more that didn't fit)")
+    return "\n".join(lines)
 
 
 def clean_name(name: str | None) -> str:

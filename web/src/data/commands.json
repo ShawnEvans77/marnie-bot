@@ -221,7 +221,7 @@
         {
           "name": "comment",
           "arguments": "",
-          "description": "reply to any message or image with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``. it shares ``!ask``'s limits.",
+          "description": "reply to any message or image with ``!comment`` and i'll tell you what i think of it. you can add a question after it, like ``!comment is this true?``, or just ask one on its own. it shares ``!ask``'s limits.",
           "examples": [
             "!comment is this true?"
           ]

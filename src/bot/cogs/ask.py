@@ -210,8 +210,26 @@ def request_and_members(ctx, query: str, post: str) -> str:
     return join_parts(ask_utils.tagged("request", with_previews(ctx, query)), post, ask_utils.tagged("members", members))
 
 
-def time_and_place(ctx) -> str:
-    '''What time it is and where the command was used, for the prompt.'''
+async def channels_here(ctx) -> str:
+    '''The server's channels, for the prompt. Only the ones that everyone who can read the answer can see.'''
+
+    try:
+        # Someone she doesn't know about could be reading too, so every member has to be loaded first.
+        if not ctx.guild.chunked:
+            async with asyncio.timeout(claude.member_seconds):
+                await ctx.guild.chunk()
+        channels = ask_utils.shared_channels(ctx.channel, ctx.author, ctx.guild.members, ctx.guild.channels)
+    except (TimeoutError, discord.ClientException) as error:
+        log.warning("answering without the channel list: %s", type(error).__name__)
+        return persona.channels_unknown
+
+    if not channels:
+        return persona.channels_unknown
+    return join_parts(persona.channels, ask_utils.tagged("channels", ask_utils.channel_list(channels, claude.channel_list_max)))
+
+
+async def time_and_place(ctx) -> str:
+    '''What time it is, where the command was used, and the server's channels, for the prompt.'''
 
     now = persona.time.format(now=times.date_and_time(ctx.message.created_at), zone=times.ZONE_NAME)
     if ctx.guild is None:
@@ -219,10 +237,11 @@ def time_and_place(ctx) -> str:
 
     # A thread discord.py hasn't heard of yet has no name.
     channel = ask_utils.clean_name(getattr(ctx.channel, "name", None)) or "unknown"
-    return join_parts(now, persona.in_server.format(channel=channel, server=ask_utils.clean_name(ctx.guild.name)))
+    place = persona.in_server.format(channel=channel, server=ask_utils.clean_name(ctx.guild.name))
+    return join_parts(now, place, await channels_here(ctx))
 
 
-def system_and_tools(ctx, request: Request, can_open_images: bool) -> tuple[str, list[dict]]:
+async def system_and_tools(ctx, request: Request, can_open_images: bool) -> tuple[str, list[dict]]:
     '''The system prompt, and the tools Claude may use. Each part is only sent when it's needed, to save money.'''
 
     asker = persona.asker.format(name=ask_utils.name_of(ctx.author), username=ctx.author.name, id=ctx.author.id)
@@ -240,7 +259,7 @@ def system_and_tools(ctx, request: Request, can_open_images: bool) -> tuple[str,
         system.append(persona.view_image)
         tools.append(IMAGE_TOOL)
 
-    system.append(time_and_place(ctx))
+    system.append(await time_and_place(ctx))
     return join_parts(*system), tools
 
 
@@ -349,6 +368,10 @@ class Ask(commands.Cog):
             # The image or link on the command is what to comment on. ready() turns down a file she can't see.
             shown = f"{linked} [image]".strip() if sent else linked
             quoted = ask_utils.tagged("message", f"{ask_utils.name_of(ctx.author)}: {shown}")
+        elif ask_utils.has_words(question):
+            # Words on their own are a question, like "!comment which channel is voice chat?".
+            await self.answer_question(ctx, question, "comment")
+            return
         else:
             await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image or a link, and i'll tell you what i think of it")
             return
@@ -704,7 +727,7 @@ class Ask(commands.Cog):
         unopened = {number: image for number, image in request.chat_images.items() if image.id not in sent_ids}
         images_left = limit - len(sent_ids)
 
-        system, tools = system_and_tools(ctx, request, can_open_images=bool(unopened) and images_left > 0)
+        system, tools = await system_and_tools(ctx, request, can_open_images=bool(unopened) and images_left > 0)
         options = {"tools": tools} if tools else {}
         messages = [{"role": "user", "content": content}]
         lookups = 0

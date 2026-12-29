@@ -35,7 +35,9 @@ class Clock:
 # People and messages
 
 def person(user_id, name, bot=False):
-    return SimpleNamespace(id=user_id, display_name=name, name=name.lower(), bot=bot)
+    return SimpleNamespace(
+        id=user_id, display_name=name, name=name.lower(), bot=bot, roles=[], guild=SimpleNamespace(owner_id=None),
+    )
 
 
 ASH, GARY, OTHER = person(1, "Ash"), person(2, "Gary"), person(3, "Brock")
@@ -92,9 +94,23 @@ def unreadable(error):
     return history
 
 
-class FakeChannel:
+class FakeGuildChannel:
+    '''A channel in the server's list. Everyone can see it, or only the people in seen_by.'''
+
+    def __init__(self, name, kind="text", position=0, seen_by=None):
+        self.name = name
+        self.type = kind
+        self.position = position
+        self.seen_by = seen_by
+        self.overwrites = list(seen_by or ())
+
+    def permissions_for(self, member):
+        return SimpleNamespace(view_channel=self.seen_by is None or member.id in {person.id for person in self.seen_by})
+
+
+class FakeChannel(FakeGuildChannel):
     def __init__(self, history=(), stored=()):
-        self.name = "general"
+        super().__init__("general")
         self.recent = list(history)
         self.stored = {item.id: item for item in stored}
 
@@ -122,9 +138,11 @@ class FakeAskCtx(FakeCtx):
     '''The context of an AI command, used by Ash in a server with Gary and Brock.'''
 
     def __init__(self, author=ASH, mentions=(), history=(), reference=None, stored=(), attachments=(), content="", embeds=()):
-        super().__init__(SimpleNamespace(members=[ASH, GARY, OTHER], name="Snom Fans"), author)
+        channel = FakeChannel(history, stored)
+        guild = SimpleNamespace(members=[ASH, GARY, OTHER], name="Snom Fans", chunked=True, channels=[channel])
+        super().__init__(guild, author)
         self.me = MARNIE
-        self.channel = FakeChannel(history, stored)
+        self.channel = channel
         self.message = SimpleNamespace(
             mentions=list(mentions), reference=reference, created_at=NOW, to_reference=self.to_reference,
             author=author, attachments=list(attachments), id=1000, content=content, embeds=list(embeds),

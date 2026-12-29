@@ -148,7 +148,7 @@ def test_comment_without_a_reply_or_an_image_says_what_to_do():
     cog, messages = make_cog(response("ok"))
     ctx = FakeAskCtx()
 
-    run(cog, ctx, "comment", "is this real?")
+    run(cog, ctx, "comment")
 
     assert not messages.calls
     assert "or attach an image" in ctx.sent[0]

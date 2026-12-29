@@ -140,7 +140,9 @@ def test_a_channel_with_an_odd_name_or_none(name, shown):
     ctx = FakeAskCtx()
     ctx.channel.name = name
     if name is None:
+        # A thread, which isn't in the server's list of channels.
         del ctx.channel.name
+        ctx.guild.channels = []
     run(cog, ctx, "ask", "hi")
 
     assert ctx.sent == ["ok"]
