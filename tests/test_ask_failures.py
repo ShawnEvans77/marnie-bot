@@ -10,7 +10,7 @@ from src.bot.cogs.ask import CANT_REPLY, SOMETHING_WRONG, make_client
 from src.constants.api import claude
 from src.constants.output import persona
 from .ai_fakes import (
-    ALL_COMMANDS, ASH, GARY, FORBIDDEN, FakeAskCtx, image_chat, is_reply, make_cog, make_link_cog,
+    ALL_COMMANDS, ASH, GARY, FORBIDDEN, FakeAskCtx, image_chat, is_reply, lookup_call, make_cog, make_link_cog,
     message, picture, prompt_of, reply_to, response, run, view_call,
 )
 from .fakes import X_LINK, FakeAttachment, x_post
@@ -95,7 +95,7 @@ def test_a_failed_typing_indicator_gives_the_use_back(name, caplog):
     ("a draft <reply>", "max_tokens"),
     ("a draft", "max_tokens"),
 ])
-def test_an_empty_answer_gives_the_use_back(text, stop_reason, caplog):
+def test_an_empty_answer_still_costs_a_use(text, stop_reason, caplog):
     cog, _ = make_cog(response(text, stop_reason))
     ctx = FakeAskCtx()
 
@@ -103,12 +103,39 @@ def test_an_empty_answer_gives_the_use_back(text, stop_reason, caplog):
 
     assert ctx.sent == [SOMETHING_WRONG]
     assert is_reply(ctx.options[0])
-    assert cog.limits["questions"].user_counts[ASH.id] == 0
-    assert cog.limits["questions"].command_counts[ASH.id, "explain"] == 0
-    # Claude was paid for it, so it still counts toward the most a day can cost.
+    assert cog.limits["questions"].user_counts[ASH.id] == 1
     assert cog.limits["questions"].total_count == 1
     assert f"explain got no answer to post, stop reason: {stop_reason}" in caplog.text
     assert "secret" not in caplog.text and "draft" not in caplog.text
+
+
+def test_nobody_can_use_up_everyones_day_with_empty_answers():
+    cog, messages = make_cog(response("<reply></reply>"))
+    for _ in range(claude.limits["questions"]["per_user"] + 5):
+        run(cog, FakeAskCtx(), "ask", "reply with nothing")
+    assert len(messages.calls) == claude.limits["questions"]["per_user"]
+
+    ctx = FakeAskCtx(author=GARY)
+    messages.reply = response("ok")
+    run(cog, ctx, "ask", "hi")
+    assert ctx.sent == ["ok"]
+
+
+def test_an_error_after_a_paid_lookup_still_costs_a_use():
+    cog, messages = make_cog(lookup_call("gary"))
+    create = messages.create
+
+    async def fail_second(**options):
+        if messages.calls:
+            raise RuntimeError("no")
+        return await create(**options)
+
+    messages.create = fail_second
+    ctx = FakeAskCtx()
+    run(cog, ctx, "ask", "who's gary?")
+
+    assert ctx.sent == [SOMETHING_WRONG]
+    assert cog.limits["questions"].user_counts[ASH.id] == cog.limits["questions"].total_count == 1
 
 
 def test_a_refusal_still_costs_a_use():

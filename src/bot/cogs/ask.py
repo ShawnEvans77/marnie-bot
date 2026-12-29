@@ -56,13 +56,15 @@ class Request:
     '''What one use of a command asks Claude.
 
     text is what the person typed after the command, which may ask for a length. sent holds the images sent with
-    the command, from images_sent, and chat_images the ones in the chat, by number.'''
+    the command, from images_sent, and chat_images the ones in the chat, by number. paid turns True once Claude
+    has responded, even if there turns out to be nothing to post.'''
 
     mode: str
     prompt: str
     text: str | None = None
     sent: list = field(default_factory=list)
     chat_images: dict = field(default_factory=dict)
+    paid: bool = False
 
 
 def make_client():
@@ -318,10 +320,10 @@ class Ask(commands.Cog):
             return  # Some links have no preview. discord.py already added the others to the message.
         message.embeds = edited.embeds
 
-    def refund(self, ctx, mode: str, paid: bool = False):
-        '''Gives a use back when it didn't get an answer. paid says Claude was paid for it anyway.'''
+    def refund(self, ctx, mode: str):
+        '''Gives a use back when it failed before Claude was paid for it.'''
 
-        self.limits[claude.groups[mode]].refund(ctx.author.id, mode, paid)
+        self.limits[claude.groups[mode]].refund(ctx.author.id, mode)
 
     @commands.command()
     async def ask(self, ctx, *, question: str = None):
@@ -721,12 +723,13 @@ class Ask(commands.Cog):
                 fallbacks="default",
                 **options,
             )
+            request.paid = True
             # How much each request really costs, without anything people typed.
             usage = response.usage
             log.info("%s used %d input and %d output tokens", request.mode, usage.input_tokens, usage.output_tokens)
 
             # A tool call that came out malformed. The rest of the response can be cut off, so none of it
-            # is used. Raising here gives the person their use back.
+            # is used.
             if response.stop_reason == "schema_enforcement_failed":
                 raise RuntimeError("Claude's tool call didn't match its schema")
 
@@ -786,7 +789,9 @@ class Ask(commands.Cog):
             await say(ctx, str(error))
             return
         except Exception as error:
-            self.refund(ctx, mode)
+            # A use that was paid for always counts, or someone could go past their limit with ones that fail.
+            if not request.paid:
+                self.refund(ctx, mode)
             log.exception("%s failed", mode)
             await say(ctx, error_message(error))
             return
@@ -803,7 +808,6 @@ class Ask(commands.Cog):
 
         text = answer_text(response)
         if text is None:
-            self.refund(ctx, mode, paid=True)
             log.warning("%s got no answer to post, stop reason: %s", mode, response.stop_reason)
             await say(ctx, SOMETHING_WRONG)
             return

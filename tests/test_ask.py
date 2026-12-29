@@ -230,7 +230,7 @@ def test_failed_call_is_refunded():
     run(cog, ctx, "ask", "hi")
 
     assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
-    assert cog.limits["questions"].check(ASH.id) is None
+    assert cog.limits["questions"].total_count == 0
     assert is_reply(ctx.options[0])
 
 
@@ -266,7 +266,7 @@ def test_each_api_error_says_what_is_wrong(error, says):
     assert cog.limits["questions"].total_count == 0
 
 
-def test_malformed_lookup_is_refunded_and_never_sent():
+def test_malformed_lookup_is_never_sent_but_costs_a_use():
     cog, messages = make_cog(response("<reply>ash is", stop_reason="schema_enforcement_failed"))
     ctx = FakeAskCtx()
 
@@ -274,7 +274,7 @@ def test_malformed_lookup_is_refunded_and_never_sent():
 
     assert len(messages.calls) == 1
     assert ctx.sent == ["something went wrong on my end... try again in a bit?"]
-    assert cog.limits["questions"].check(ASH.id) is None
+    assert cog.limits["questions"].total_count == 1
 
 
 @pytest.mark.parametrize("details, category", [

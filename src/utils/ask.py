@@ -11,15 +11,17 @@ import datetime, math, re, time
 # Code and links, which can stop working if they're changed. An answer that was cut off may lack the closing ```.
 CODE_OR_LINK = re.compile(r"(```.*?(?:```|\Z)|`[^`\n]*`|https?://\S+)", re.DOTALL)
 
-# The tags in persona.py's prompts and the ones the prompts are built with. An end tag counts even without its >,
-# because Claude could still read it as the end.
-TAG_NAMES = "chat|message|request|members|reply|time|examples"
+# The tags the prompts use, except <time>, which is a real HTML tag and can't end anything. Only lowercase ones
+# count, because people paste code like List<Message>. An end tag counts even without its >, because Claude could
+# still read it as the end.
+TAG_NAMES = "chat|message|request|members|reply|examples"
 PROMPT_TAG = re.compile(
-    rf"<\s*/\s*(?:{TAG_NAMES})\b(?:[^<>]*>)?|<\s*(?:{TAG_NAMES})(?:[\s/][^<>]*)?>", re.IGNORECASE,
+    rf"<\s*/\s*(?:{TAG_NAMES})\b(?:[^<>]*>)?|<\s*(?:{TAG_NAMES})(?:\s+\w+\s*=[^<>]*|\s*/?)>",
 )
 
-# The marks that stand for a link's preview or an image, like [image 2].
-PROMPT_MARK = re.compile(r"\[\s*(?:link\s+preview|image(?![a-z_]))(?:[^\[\]<>]*\])?", re.IGNORECASE)
+# The marks that stand for a link's preview or a numbered image, like [image 2]. A plain [image] is left alone,
+# because it's common in code, like sizes[image].
+PROMPT_MARK = re.compile(r"\[\s*(?:link\s+preview(?:[^\[\]<>]*\])?|image\s+\d+\s*\])", re.IGNORECASE)
 
 # What marks Marnie's own messages in the chat, and anything close enough for Claude to mistake for it. It's taken
 # out of names, because in a real test she believed that "marnie [you]" was her.
@@ -97,14 +99,12 @@ class UsageLimits:
         self.command_counts[user_id, command] = self.command_counts.get((user_id, command), 0) + 1
         self.total_count += 1
 
-    def refund(self, user_id: int, command: str | None = None, paid: bool = False):
-        '''Takes back one question that didn't get an answer. If it was paid for anyway, it still counts toward
-        everyone's daily total, so nobody can go past what a day may cost by asking for empty answers.'''
+    def refund(self, user_id: int, command: str | None = None):
+        '''Takes back one question that failed before it could be answered.'''
 
         if self.user_counts.get(user_id, 0) > 0:
             self.user_counts[user_id] -= 1
-            if not paid:
-                self.total_count -= 1
+            self.total_count -= 1
         if self.command_counts.get((user_id, command), 0) > 0:
             self.command_counts[user_id, command] -= 1
         if command not in self.no_cooldown:
