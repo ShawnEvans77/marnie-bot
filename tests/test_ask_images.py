@@ -108,7 +108,7 @@ def test_one_broken_image_does_not_stop_the_others():
     assert color_of(image) == "blue"
 
 
-@pytest.mark.parametrize("name, sent", [("ask", 10), ("explain", 1), ("review", 2)])
+@pytest.mark.parametrize("name, sent", [("ask", 10), ("explain", 1), ("comment", 1), ("settle", 10), ("review", 10)])
 def test_only_so_many_images_are_sent(name, sent):
     pictures = [FakeAttachment(number, picture()) for number in range(sent + 2)]
     cog, messages = make_cog(response("ok"))
@@ -220,7 +220,7 @@ def view_calls(count):
     return calls
 
 
-@pytest.mark.parametrize("name, opened", [("ask", 10), ("explain", 1), ("review", 2)])
+@pytest.mark.parametrize("name, opened", [("ask", 10), ("explain", 1), ("comment", 1), ("settle", 10), ("review", 10)])
 def test_claude_can_only_open_so_many_images(name, opened):
     tried = opened + 2
     chat = [message(GARY, "", number, attachments=[FakeAttachment(number, picture())]) for number in range(1, tried + 1)]
