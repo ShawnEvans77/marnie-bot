@@ -38,7 +38,7 @@ export function Message({ from, at, avatar, children }: { from: 'you' | 'marnie'
       <span className="mt-0.5 shrink-0 [&>img]:size-10">{from === 'you' ? <YourAvatar /> : <Avatar url={avatar} />}</span>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-x-1.5 leading-[1.375rem]">
-          <span className="font-medium text-discord-strong">{from === 'you' ? 'you' : 'marnie bot'}</span>
+          <span className="font-medium text-discord-strong">{from === 'you' ? 'you' : 'Marnie'}</span>
           {from === 'marnie' && <AppTag />}
           <time dateTime={at.toISOString()} className="ml-0.5 text-xs text-discord-muted">{clock.format(at)}</time>
         </p>

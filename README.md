@@ -28,7 +28,7 @@ I try to keep her online as much as I can!
 
 If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
 
-<img src="https://i.imgur.com/iTYDXwZ.png" alt="Marnie's Discord profile, with the tag marnie bot#6376">
+<img src="docs/profile.webp" alt="Marnie's Discord profile, with the tag Marnie#6376" width="420">
 
 ### Running her yourself
 
@@ -128,10 +128,10 @@ She works in direct messages too, but !muted, !mutecount, !topmute, !settle, and
 
 Here are some examples of what she can output. In !weak, a type in bold counts double, so Abomasnow takes 4x damage from Fire:
 
-<img src="https://i.imgur.com/jT8NyIg.png" alt="Marnie's reply to !weak abomasnow, listing its weaknesses, resistances, and immunities">
-<img src="https://i.imgur.com/om3QHvX.png" alt="Marnie's reply to !dt morpeko, listing its dex number, type, weight, stats, and ability">
-<img src="https://i.imgur.com/gLRHjVb.png" alt="Marnie's reply to !shiny raichu alola, a picture of shiny Alolan Raichu">
-<img src="https://i.imgur.com/Zgz91u3.png" alt="Marnie correcting !dt sliiimethrower to Flamethrower and showing the move">
+<img src="docs/weak.webp" alt="Marnie's reply to !weak abomasnow, listing its weaknesses, resistances, and immunities" width="100%">
+<img src="docs/dt.webp" alt="Marnie's reply to !dt morpeko, listing its dex number, type, weight, stats, and ability" width="100%">
+<img src="docs/shiny.webp" alt="Marnie's reply to !shiny raichu-alola, a picture of shiny Alolan Raichu" width="480">
+<img src="docs/typo.webp" alt="Marnie correcting !dt sliiimethrower to Flamethrower and showing the move" width="100%">
 
 For more detail than !dt, there's !dex:
 
@@ -151,7 +151,11 @@ For more detail than !dt, there's !dex:
        600   BST   600
 ```
 
-You can ask her anything with !ask, or get a longer answer with !explain:
+You can ask her anything with !ask:
+
+<img src="docs/ask.webp" alt="Marnie suggesting a curry with rice for dinner, or eggs on toast" width="100%">
+
+Or get a longer answer with !explain:
 
 <img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="100%">
 
