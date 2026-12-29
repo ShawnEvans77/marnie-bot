@@ -26,9 +26,9 @@ I try to keep her online as much as I can!
 
 <img src="docs/demo.webp" alt="The website's demo, where Marnie answers !dt grimmsnarl in a Discord-style chat next to six Pokemon to pick from" width="100%">
 
-If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot). If you want her in direct messages, send a message to her. This is her profile and tag.
+If you'd rather skip the website, [this link adds her to your server directly](https://discord.com/oauth2/authorize?client_id=1455036822014001168&permissions=117760&integration_type=0&scope=bot). If you want her in direct messages, send a message to `Marnie#6376`.
 
-<img src="docs/profile.webp" alt="Marnie's Discord profile, with the tag Marnie#6376" width="420">
+<img src="docs/profile.webp" alt="Marnie's Discord profile, with the tag Marnie#6376" width="100%">
 
 ### Running her yourself
 
@@ -126,18 +126,12 @@ Marnie implements [fuzzy string matching](https://en.wikipedia.org/wiki/Approxim
 
 She works in direct messages too, but !muted, !mutecount, !topmute, !settle, and !review only work in a server.
 
-Here are some examples of what she can output. In !weak, a type in bold counts double, so Abomasnow takes 4x damage from Fire:
-
-<img src="docs/weak.webp" alt="Marnie's reply to !weak abomasnow, listing its weaknesses, resistances, and immunities" width="100%">
+<img src="docs/weak-shiny.webp" alt="Marnie's replies to !weak abomasnow, listing its weaknesses, resistances, and immunities, and to !shiny raichu-alola, a picture of shiny Alolan Raichu" width="100%">
 <img src="docs/dt.webp" alt="Marnie's reply to !dt morpeko, listing its dex number, type, weight, stats, and ability" width="100%">
-<img src="docs/shiny.webp" alt="Marnie's reply to !shiny raichu-alola, a picture of shiny Alolan Raichu" width="480">
 <img src="docs/typo.webp" alt="Marnie correcting !dt sliiimethrower to Flamethrower and showing the move" width="100%">
-
-For more detail than !dt, there's !dex:
-
 <img src="docs/dex.webp" alt="Marnie's reply to !dex morpeko: its art, dex entry, type, abilities, base stats drawn as bars, weaknesses, resistances, and more" width="100%">
 
-!compare puts two Pokemon side by side. This is the picture and the stat table she makes for `!compare garchomp, dragonite`:
+`!compare garchomp, dragonite`
 
 <img src="docs/compare.webp" alt="Garchomp and Dragonite side by side, each on its own shade of purple" width="100%">
 
@@ -151,15 +145,10 @@ For more detail than !dt, there's !dex:
        600   BST   600
 ```
 
-You can ask her anything with !ask:
-
 <img src="docs/ask.webp" alt="Marnie suggesting a curry with rice for dinner, or eggs on toast" width="100%">
-
-Or get a longer answer with !explain:
-
 <img src="docs/explain.webp" alt="Marnie explaining how big a pointer is on a 64-bit system" width="100%">
 
-And !wtp starts a round of Who's That Pokemon. She shows the picture on the left, and the one on the right once somebody gets it:
+`!wtp`
 
 <img src="docs/wtp.webp" alt="Morpeko as a dark silhouette, then in full color" width="100%">
 
@@ -176,7 +165,7 @@ All of her commands are as follows, in the same order as !help:
 * !**dt** {query} - Returns information on a Pokemon, Pokemon ability, Pokemon item, or Pokemon move. Pokemon can be queried by their name or dex number.
 * !**dex** {query} - A more in-depth !dt, sent as an embed. For a Pokemon it shows the official artwork, dex entry, types, height, weight, abilities, base stats drawn as bars, weaknesses, resistances, immunities, egg groups, gender ratio, catch rate, and evolution line. It also works on abilities, items, and moves. Queries work exactly like !dt: names, dex numbers, aliases, and typos are all understood.
 * !**compare** {pokemon}, {pokemon} - Puts two Pokemon side by side in one embed: a picture of both, their types, abilities, height, weight, and weaknesses, which one is faster, and their base stats as bars with an arrow pointing at the higher one. Split them with a comma, a slash, "vs", or "and", like !compare garchomp, dragonite. Names, dex numbers, aliases, and typos are understood like in !dt.
-* !**weak** {type or pokemon} - Lists the weaknesses, resistances, and immunities of a type or a Pokemon. For a dual type, split the two types with a slash or a comma, like !weak fire/water or !weak fire,water. Like !dt, you can query Pokemon by their name or dex number. It takes one Pokemon at a time.
+* !**weak** {type or pokemon} - Lists the weaknesses, resistances, and immunities of a type or a Pokemon. For a dual type, split the two types with a slash or a comma, like !weak fire/water or !weak fire,water. A type in bold counts double, like 4x damage instead of 2x. Like !dt, you can query Pokemon by their name or dex number. It takes one Pokemon at a time.
 * !**learn** {gen}, {pokemon}, {moves...} - Says whether a Pokemon can learn the given moves, and how, just like Pokemon Showdown's /learn. It reads Showdown's own learnsets, so it knows events, egg moves, Dream World moves, HM transfer limits, and moves only a pre-evolution learns. The gen is optional and defaults to Gen 9; Gens 3 to 9 are supported, along with "min source gen N". For example, !learn pikachu, surf or !learn gen4, pikachu, surf, volt tackle.
 * !**ds** {terms...} - Searches for Pokemon that fit every comma-separated term, just like Pokemon Showdown's /dexsearch, and sends the results as an embed. It reads Showdown's own Gen 9 data, so results match Showdown's. Terms can be a type, tier (singles, doubles, or a range like tier >= uu), color, move, ability, gen, resists, weak, recovery, zrecovery, priority, stat (like spe > 100 or atk = spa), weight, height, egg group, pivot, or restricted. Put ! in front of a term to exclude it, and split up to 3 alternatives with |. For example, !ds fire, ou or !ds water, spe > 100 or !ds !fire, roost | recover. Lists of more than 30 Pokemon are cut short to the first 10, like on Showdown. Add all to get every result: in a server Marnie sends the full list to your DMs, and in her DMs she sends it right there.
 * !**ms** {terms...} - Searches for moves that fit every comma-separated term, just like Pokemon Showdown's /movesearch. It reads Showdown's own Gen 9 data. Terms can be a type, category, gen, flag (like sound, contact, punch, or highcrit), status (like burn or flinch), boosts or lowers and a stat (like boosts atk), targets and a target (like targets user), a range of bp, accuracy, pp, or priority (like bp > 100), priority, recovery, recoil, pivot, contest type, or a Pokemon, which means the moves it can learn. ! and | work like in !ds. For example, !ms fire, bp > 100 or !ms garchomp, physical, bp desc. Add asc or desc after bp, accuracy, pp, or priority to sort by it, natdex to include moves that aren't in Gen 9, and all to get every result, like !ds.
@@ -257,17 +246,11 @@ You can paste several commands at once, one on each line, and each one is shown 
 
 ### Pictures in the terminal
 
-`!dex` is a card with type colors, stat bars, type matchups, and a picture:
-
 <img src="docs/repl-dex.webp" alt="Morpeko's !dex card in the REPL, with its sprite drawn in colored blocks, stat bars, and type matchups" width="100%">
-
-`!compare` draws both Pokemon under its card. `!sprite`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw the picture on its own:
-
 <img src="docs/repl-sprite.webp" alt="Pikachu's sprite drawn in the terminal with colored blocks" width="100%">
-
-`!wtp` works too. You have 30 seconds to guess, and Ctrl+C gives up:
-
 <img src="docs/repl-wtp.webp" alt="A round of Who's That Pokemon in the terminal, with a black silhouette on pink and a box to type a guess in" width="100%">
+
+`!compare`, `!shiny`, `!art`, `!randsprite`, and `!randart` draw pictures too. In `!wtp`, you have 30 seconds to guess, and Ctrl+C gives up.
 
 Pictures are made of half blocks (`▀`). Each character shows two pixels: the text color is the top one, and the background color is the bottom one. Small sprites are drawn at their real size, one block for each pixel. Ones that need to be a little smaller keep their solid colors, so they stay sharp, and bigger pictures are blended. In a window under 72 characters wide, the `!dex` card leaves its picture out.
 
