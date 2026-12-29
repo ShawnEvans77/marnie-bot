@@ -18,7 +18,7 @@ class Utility(commands.Cog):
         online_for = duration((datetime.datetime.now(datetime.UTC) - self.started_at).total_seconds())
         started = int(self.started_at.timestamp())
 
-        await ctx.send(f"i've been online for **{online_for}**! i was last turned on <t:{started}:f>.")
+        await ctx.send(f"i've been up for **{online_for}**, since <t:{started}:f>.")
 
     @commands.command(name="help")
     async def help_(self, ctx):
@@ -36,9 +36,9 @@ class Utility(commands.Cog):
         options = [option.strip() for option in (query or "").split(",") if option.strip()]
 
         if options:
-            await send_text(ctx, f"i randomly selected: {random.choice(options)}")
+            await send_text(ctx, f"i'm goin' with {random.choice(options)}")
         else:
-            await ctx.send("how can i ``!pick`` from **no options**?\n\nremember, if you wanna use the ``!pick`` command, you type a set of comma separated values after ``!pick``. for example: ``!pick socks, shoes``")
+            await ctx.send("how can i ``!pick`` from **no options**? give me a few, split with commas, like ``!pick socks, shoes``.")
 
     def shared_users(self, person) -> list:
         '''Everyone who is in a server with both this person and Marnie. In a DM, nobody else can be looked up.'''

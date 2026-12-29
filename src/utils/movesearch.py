@@ -354,7 +354,7 @@ def movesearch(text: str) -> Result:
     search.parse(terms)
 
     if not (search.groups or search.pokemon or search.sort):
-        raise SearchError("that would be every single move, silly! add something to search for, like ``!ms fire, all``.")
+        raise SearchError("that's every single move. add somethin' to search for, like ``!ms fire, all``.")
 
     return Result(search.run(), search.show_all, search.sort and search.sort[0], search.natdex,
                   [(species["name"], learns) for species, learns in search.pokemon])

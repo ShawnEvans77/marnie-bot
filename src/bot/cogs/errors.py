@@ -3,7 +3,7 @@ import discord, logging, requests
 
 log = logging.getLogger(__name__)
 
-SOMETHING_BROKE = "oh no, something broke on my end... try again in a bit?"
+SOMETHING_BROKE = "sorry, somethin' broke on my end... try again in a bit?"
 
 
 def pokeapi_error_message(error: requests.RequestException) -> str:

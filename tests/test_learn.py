@@ -100,8 +100,8 @@ def test_forgives_typos_and_says_so():
     answer = l.learn("pikachoo, srf")
 
     assert answer.splitlines()[:2] == [
-        'ummmm... "pikachoo"? perhaps you meant Pikachu?',
-        'ummmm... "srf"? perhaps you meant Surf?',
+        'hmm... "pikachoo"? guess you meant Pikachu.',
+        'hmm... "srf"? guess you meant Surf.',
     ]
     assert "Pikachu **can** learn Surf" in answer
 
@@ -110,8 +110,8 @@ def test_forgives_typos_and_says_so():
     ("pikachu", "what move do you want to know about?"),
     ("zz, surf", "i don't know a pokemon called \"zz\""),
     ("pikachu, asdfgh", "i don't know a move called \"asdfgh\""),
-    ("gen8, meowscarada, tackle", "Meowscarada didn't exist yet in gen 8"),
-    ("gen8, smeargle, flower trick", "Flower Trick didn't exist yet in gen 8"),
+    ("gen8, meowscarada, tackle", "Meowscarada wasn't around yet in gen 8"),
+    ("gen8, smeargle, flower trick", "Flower Trick wasn't around yet in gen 8"),
     ("gen2, pikachu, surf", "i only know how pokemon learn moves in gens 3 to 9"),
     ("min source gen x, pikachu, surf", "isn't a min source gen i understand"),
     ("pikachu, " + "surf, " * 60, "that query is way too long"),

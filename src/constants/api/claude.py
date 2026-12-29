@@ -22,7 +22,7 @@ max_tokens = {
 # A use counts as soon as the command is typed, and is given back if the answer fails.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
-# Worst case for a whole day, with every limit used up: about $2.50, plus a little for member lookups,
+# Worst case for a whole day, with every limit used up: about $3, plus a little for member lookups,
 # about $1 more if every answer also looked at as many images as it may, and about 40 cents more if
 # every command had links with very long previews.
 groups = {

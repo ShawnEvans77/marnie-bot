@@ -279,7 +279,7 @@ def test_all_in_a_server_goes_to_dms(marnie):
     ctx = make_ctx()
     run(marnie, ctx, "fire, all")
 
-    assert ctx.calls == [("ok cutie i dmed your query! <3", {})]
+    assert ctx.calls == [("check your dms, i've sent you the lot.", {})]
     embeds = [kwargs["embed"] for _, kwargs in ctx.author.sent]
     assert "and 66 more" not in embeds[0].description
     assert embeds[0].description.count(", ") == 75

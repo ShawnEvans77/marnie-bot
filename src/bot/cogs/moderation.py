@@ -25,7 +25,7 @@ def top_muted_message(mute_counts: Counter, name_for) -> str:
 
     lines = top_lines(mute_counts, name_for, "mute")
     if not lines:
-        return "nobody has been muted since i woke up. none to list! 😇"
+        return "nobody's been muted since i woke up. good on you lot."
 
     return "\n".join(["**most muted** since i woke up:", *lines])
 
@@ -95,7 +95,7 @@ class Moderation(commands.Cog):
     @commands.command()
     async def muted(self, ctx):
         if ctx.guild is None:
-            await ctx.send("i can only check who's muted inside a server, silly!")
+            await ctx.send("i can only check who's muted in a server, not in dms.")
             return
 
         # Discord tells Marnie about every mute as it happens, so there is no need to ask about each person.
@@ -109,7 +109,7 @@ class Moderation(commands.Cog):
     @commands.command()
     async def mutecount(self, ctx, *, query: str = None):
         if ctx.guild is None:
-            await ctx.send("i can only count mutes inside a server, silly!")
+            await ctx.send("i can only count mutes in a server, not in dms.")
             return
 
         member = ctx.author if query is None else find_member(ctx.guild, query)
@@ -122,14 +122,14 @@ class Moderation(commands.Cog):
 
         await ctx.send(
             f"**{name}** has been muted {'once' if count == 1 else plural(count, 'time')} since i woke up"
-            + (", lmao 🤣" if count >= 3 else "!"),
+            + ("... a proper troublemaker." if count >= 3 else "."),
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
     @commands.command()
     async def topmute(self, ctx):
         if ctx.guild is None:
-            await ctx.send("i can only count mutes inside a server, silly!")
+            await ctx.send("i can only count mutes in a server, not in dms.")
             return
 
         def name_for(member_id: int) -> str | None:
@@ -275,7 +275,7 @@ class Moderation(commands.Cog):
         preset = discord_mute_preset(member.timed_out_until)
 
         if preset == "a week":
-            message = f"**{name}** got muted for a week, lmao 🤣"
+            message = f"**{name}** got muted for a whole week. what did they do?"
         else:
             message = f"**{name}** was muted for {preset or mute_duration(member.timed_out_until)}"
 
@@ -294,6 +294,6 @@ class Moderation(commands.Cog):
             return
 
         await channel.send(
-            f"**{safe_name(member).lower()}** is no longer muted. welcome back, {member.mention}! <3",
+            f"**{safe_name(member).lower()}** is no longer muted. welcome back, {member.mention}. behave, got it?",
             allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=[member]),
         )

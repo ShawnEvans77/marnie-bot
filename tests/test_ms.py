@@ -200,7 +200,7 @@ def test_the_command(marnie):
 def test_all_goes_to_dms(marnie):
     ctx = run(marnie, "fire, all")
 
-    assert ctx.sent == ["ok cutie i dmed your query! <3"]
+    assert ctx.sent == ["check your dms, i've sent you the lot."]
     assert ctx.author.sent[0].description.count(", ") == 35
 
 

@@ -479,7 +479,7 @@ def parse_query(text: str) -> Query | str:
         return f"i only know how pokemon learn moves in gens {OLDEST_GEN} to {NEWEST_GEN}, sorry!"
 
     if not targets:
-        return "you have to tell me a pokemon and a move, silly! like ``!learn pikachu, surf``."
+        return "tell me a pokemon and a move, like ``!learn pikachu, surf``."
 
     query.species = targets.pop(0)
 
@@ -583,12 +583,12 @@ def learn(text: str) -> str:
     found = find_species(query.species)
     if not found: return f"i don't know a pokemon called \"{query.species}\"... check your spelling?"
     species, fuzzy = found
-    if fuzzy: notes.append(f"ummmm... \"{query.species}\"? perhaps you meant {species['name']}?")
+    if fuzzy: notes.append(f"hmm... \"{query.species}\"? guess you meant {species['name']}.")
 
     if not species["num"]:
         return f"i don't know a pokemon called \"{query.species}\"... check your spelling?"
     if species["gen"] > query.gen:
-        return f"{species['name']} didn't exist yet in gen {query.gen}, silly!"
+        return f"{species['name']} wasn't around yet in gen {query.gen}."
 
     if not query.moves:
         return f"what move do you want to know about? try something like ``!learn {species['name'].lower()}, protect``."
@@ -598,8 +598,8 @@ def learn(text: str) -> str:
         found = find_move(move_query)
         if not found: return f"i don't know a move called \"{move_query}\"... check your spelling?"
         move, fuzzy = found
-        if fuzzy: notes.append(f"ummmm... \"{move_query}\"? perhaps you meant {move['name']}?")
-        if move["gen"] > query.gen: return f"{move['name']} didn't exist yet in gen {query.gen}, silly!"
+        if fuzzy: notes.append(f"hmm... \"{move_query}\"? guess you meant {move['name']}.")
+        if move["gen"] > query.gen: return f"{move['name']} wasn't around yet in gen {query.gen}."
         moves.append(move)
 
     if query.min_source_gen is not None:

@@ -21,7 +21,7 @@ examples = {
     "review": ("review", "review who was the funniest?"),
 }
 
-intro = "type a command just like the examples. i'll forgive your typos! <3"
+intro = "type a command just like the examples. don't worry about typos, i'll work out what you meant."
 
 pages = (
     {

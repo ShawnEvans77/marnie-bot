@@ -67,7 +67,7 @@ def announce(method, member):
 def test_week_mute_announcement_is_rounded(frozen_now):
     sent = announce("announce_mute_start", FakeMember(until(days=6, hours=23, minutes=58)))
 
-    assert sent[0][0] == "**snom** got muted for a week, lmao 🤣"
+    assert sent[0][0] == "**snom** got muted for a whole week. what did they do?"
 
 
 def test_preset_mute_announcements_are_rounded(frozen_now):
@@ -87,7 +87,7 @@ def test_mute_cease_announcement_pings_member(frozen_now):
     sent = announce("announce_mute_cease", member)
     content, kwargs = sent[0]
 
-    assert content == "**snom** is no longer muted. welcome back, <@42>! <3"
+    assert content == "**snom** is no longer muted. welcome back, <@42>. behave, got it?"
     mentions = kwargs["allowed_mentions"]
     assert mentions.users == [member]
     assert mentions.everyone is False and mentions.roles is False
@@ -133,21 +133,21 @@ def mute(marnie, member, times=1):
 def test_mutecount_starts_at_zero_for_yourself(marnie):
     guild = FakeGuild("snom", "frosmoth")
 
-    assert run_command(marnie, "mutecount", FakeCtx(guild, author=guild.members[0])) == "**snom** has been muted 0 times since i woke up!"
+    assert run_command(marnie, "mutecount", FakeCtx(guild, author=guild.members[0])) == "**snom** has been muted 0 times since i woke up."
 
 
 def test_mutecount_finds_people_by_name(marnie):
     guild = FakeGuild("snom", "frosmoth")
     mute(marnie, guild.members[1])
 
-    assert run_command(marnie, "mutecount", FakeCtx(guild, guild.members[0]), query="frosm") == "**frosmoth** has been muted once since i woke up!"
+    assert run_command(marnie, "mutecount", FakeCtx(guild, guild.members[0]), query="frosm") == "**frosmoth** has been muted once since i woke up."
 
 
-def test_mutecount_laughs_at_repeat_offenders(marnie):
+def test_mutecount_calls_out_repeat_offenders(marnie):
     guild = FakeGuild("snom")
     mute(marnie, guild.members[0], times=3)
 
-    assert run_command(marnie, "mutecount", FakeCtx(guild), query="snom") == "**snom** has been muted 3 times since i woke up, lmao 🤣"
+    assert run_command(marnie, "mutecount", FakeCtx(guild), query="snom") == "**snom** has been muted 3 times since i woke up... a proper troublemaker."
 
 
 def test_mutecount_unknown_person(marnie):
@@ -155,11 +155,11 @@ def test_mutecount_unknown_person(marnie):
 
 
 def test_mutecount_outside_a_server(marnie):
-    assert run_command(marnie, "mutecount", FakeCtx(None), query="snom") == "i can only count mutes inside a server, silly!"
+    assert run_command(marnie, "mutecount", FakeCtx(None), query="snom") == "i can only count mutes in a server, not in dms."
 
 
 def test_topmute_with_nobody_muted(marnie):
-    assert run_command(marnie, "topmute", FakeCtx(FakeGuild("snom"))) == "nobody has been muted since i woke up. none to list! 😇"
+    assert run_command(marnie, "topmute", FakeCtx(FakeGuild("snom"))) == "nobody's been muted since i woke up. good on you lot."
 
 
 def test_topmute_lists_only_who_was_muted(marnie):
@@ -215,7 +215,7 @@ def test_uptime(marnie, monkeypatch):
     freeze_time(monkeypatch, utility, NOW)
 
     assert run_command(marnie, "uptime", FakeCtx(None)) == (
-        f"i've been online for **2 hours and 5 minutes**! i was last turned on <t:{int(cog.started_at.timestamp())}:f>."
+        f"i've been up for **2 hours and 5 minutes**, since <t:{int(cog.started_at.timestamp())}:f>."
     )
 
 

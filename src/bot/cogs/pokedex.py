@@ -56,12 +56,12 @@ class Pokedex(commands.Cog):
         if query is not None:
             await send_text(ctx, await lookup(lookups.fetcher.dt, query))
         else:
-            await ctx.send("how can i do ``!dt`` on **nothing**?\n\nyou have to send a query to ``!dt``, silly!\n\nremember, if you wanna use ``!dt``, you type !dt then a Pokemon, Pokemon move, Pokemon ability, or item. for example: ``!dt morpeko``.")
+            await ctx.send("how can i do ``!dt`` on **nothing**? give me a pokemon, move, ability, or item, like ``!dt morpeko``.")
 
     @commands.command()
     async def dex(self, ctx, *, query: str = None):
         if query is None:
-            await ctx.send("how can i do ``!dex`` on **nothing**?\n\nyou have to send a query to ``!dex``, silly!\n\nremember, if you wanna use ``!dex``, you type !dex then a Pokemon, Pokemon move, Pokemon ability, or item. for example: ``!dex morpeko``.")
+            await ctx.send("how can i do ``!dex`` on **nothing**? give me a pokemon, move, ability, or item, like ``!dex morpeko``.")
             return
 
         if not ctx.channel.permissions_for(ctx.me).embed_links:
@@ -92,14 +92,14 @@ class Pokedex(commands.Cog):
     @commands.command(name="compare")
     async def compare_pokemon(self, ctx, *, query: str = None):
         if query is None:
-            await ctx.send("how can i compare **nothing**?\n\nyou have to send two pokemon to ``!compare``, silly!\n\nremember, if you wanna use ``!compare``, you type ``!compare`` then two pokemon, split with a comma. for example: ``!compare garchomp, dragonite``.")
+            await ctx.send("how can i compare **nothing**? give me two pokemon, split with a comma, like ``!compare garchomp, dragonite``.")
             return
 
         names = compare.split_names(query)
 
         if len(names) != 2:
             count = "only **one**" if len(names) == 1 else f"**{len(names)}**"
-            await ctx.send(f"i compare **two** pokemon at a time, but you sent {count}... split them with a comma, like ``!compare garchomp, dragonite``!")
+            await ctx.send(f"i compare **two** pokemon at a time, but you gave me {count}. split them with a comma, like ``!compare garchomp, dragonite``.")
             return
 
         entries = await lookup(lookups.fetcher.compare, *names)
@@ -127,21 +127,21 @@ class Pokedex(commands.Cog):
         if names:
             await ctx.send(await lookup(lookups.weaker.weak, *names))
         else:
-            await ctx.send("how can i do ``!weak`` on **nothing**?\n\nyou have to send a type or a pokemon to ``!weak``, silly!\n\nremember, if you wanna use the ``!weak`` command, you type ``!weak`` then a type combo or a pokemon. for instance, you could type ``!weak morpeko``, or you could type ``!weak fire/flying``.")
+            await ctx.send("how can i do ``!weak`` on **nothing**? give me a pokemon, or one or two types, like ``!weak morpeko`` or ``!weak fire/flying``.")
 
     @commands.command()
     async def learn(self, ctx, *, query: str = None):
         if query is not None:
             await ctx.send(await asyncio.to_thread(learn.learn, query))
         else:
-            await ctx.send("how can i tell you what a pokemon learns if you **don't tell me** the pokemon?\n\nremember, if you wanna use ``!learn``, you type ``!learn`` then a pokemon and some moves, split with commas. for example: ``!learn pikachu, surf``. you can put a gen first too, like ``!learn gen4, pikachu, surf``.")
+            await ctx.send("how can i tell you what a pokemon learns if you **don't tell me** the pokemon? give me one and some moves, split with commas, like ``!learn pikachu, surf``. you can put a gen first too, like ``!learn gen4, pikachu, surf``.")
 
     @commands.command()
     async def ds(self, ctx, *, query: str = None):
         '''Searches for Pokemon like Showdown's /dexsearch.'''
 
         if query is None:
-            await ctx.send("what pokemon do you want me to **search** for, silly?\n\nremember, if you wanna use ``!ds``, you type ``!ds`` then what you're looking for, split with commas. for example: ``!ds fire, ou`` or ``!ds water, spe > 100``. add ``all`` and i'll send you every result!")
+            await ctx.send("what pokemon am i **lookin'** for? tell me what you want, split with commas, like ``!ds fire, ou`` or ``!ds water, spe > 100``. add ``all`` and i'll send you every result.")
             return
 
         await self.search(ctx, query, dexsearch.dexsearch, ds_embed)
@@ -151,7 +151,7 @@ class Pokedex(commands.Cog):
         '''Searches for moves like Showdown's /movesearch.'''
 
         if query is None:
-            await ctx.send("what moves do you want me to **search** for, silly?\n\nremember, if you wanna use ``!ms``, you type ``!ms`` then what you're looking for, split with commas. for example: ``!ms fire, bp > 100`` or ``!ms garchomp, physical``. add ``all`` and i'll send you every result!")
+            await ctx.send("what moves am i **lookin'** for? tell me what you want, split with commas, like ``!ms fire, bp > 100`` or ``!ms garchomp, physical``. add ``all`` and i'll send you every result.")
             return
 
         await self.search(ctx, query, movesearch.movesearch, ms_embed)
@@ -174,9 +174,9 @@ class Pokedex(commands.Cog):
                 for embed in look.build_embeds(query, result, full=True, in_dm=True):
                     await ctx.author.send(embed=embed)
             except discord.Forbidden:
-                await ctx.send("i tried to dm you, but i couldn't... can you open your dms for me? <3")
+                await ctx.send("i tried to dm you, but i couldn't... can you open your dms for me?")
                 return
-            await ctx.send("ok cutie i dmed your query! <3")
+            await ctx.send("check your dms, i've sent you the lot.")
             return
 
         if not in_dm and not ctx.channel.permissions_for(ctx.me).embed_links:
@@ -195,14 +195,14 @@ class Pokedex(commands.Cog):
         if query is not None:
             await self.send_picture(ctx, await lookup(lookups.fetcher.sprite, query, False))
         else:
-            await ctx.send("how can i find a sprite **without knowing** the pokemon to find a sprite for?\n\nremember, if you wanna use the ``!sprite`` command, you type ``!sprite`` then the name of the Pokemon whose sprite you want. for example, ``!sprite pikachu``.")
+            await ctx.send("how can i find a sprite **without knowin'** the pokemon? give me a name, like ``!sprite pikachu``.")
 
     @commands.command()
     async def shiny(self, ctx, *, query: str = None):
         if query is not None:
             await self.send_picture(ctx, await lookup(lookups.fetcher.sprite, query, True), shiny=True)
         else:
-            await ctx.send("how can i find a shiny sprite **without knowing** the pokemon to find a sprite for?\n\nremember, if you wanna use the ``!shiny`` command, you type ``!shiny`` then the name of the Pokemon whose shiny sprite you want. for example, ``!shiny goodra``.")
+            await ctx.send("how can i find a shiny sprite **without knowin'** the pokemon? give me a name, like ``!shiny goodra``.")
 
     @commands.command()
     async def randsprite(self, ctx):
@@ -213,7 +213,7 @@ class Pokedex(commands.Cog):
         if query is not None:
             await self.send_picture(ctx, await lookup(lookups.fetcher.art, query))
         else:
-            await ctx.send("how can i find art **without knowing** the pokemon to find art for?\n\nremember, if you wanna use the ``!art`` command, you type ``!art`` then the name of the Pokemon whose art you want. for example, ``!art morpeko``.")
+            await ctx.send("how can i find art **without knowin'** the pokemon? give me a name, like ``!art morpeko``.")
 
     @commands.command()
     async def randart(self, ctx):

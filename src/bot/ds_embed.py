@@ -12,8 +12,8 @@ SHORT_LENGTH = 10    # Showdown's RESULTS_MAX_LENGTH: how many results a cut-sho
 TITLE_LIMIT = 256
 
 NO_RESULTS = "No Pokémon found."
-HINT_SERVER = "want every result? add ``all`` to your search and i'll dm you the whole list! <3"
-HINT_DM = "want every result? add ``all`` to your search! <3"
+HINT_SERVER = "want every result? add ``all`` to your search and i'll dm you the lot."
+HINT_DM = "want every result? add ``all`` to your search."
 
 
 def title(query: str, count: int, name: str = "ds") -> str:

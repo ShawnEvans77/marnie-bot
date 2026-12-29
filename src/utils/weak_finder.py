@@ -14,7 +14,7 @@ class Weak:
         num_args = len(args)
 
         if num_args != 1 and num_args != 2:
-            return f"you can only send a maximum of **two** types or **one** pokemon to ``!weak``... you sent {num_args} arguments..."
+            return f"i can only do **two** types or **one** pokemon at a time, but you gave me {num_args}."
 
         orig_args = args
         args = [Fetcher.sanitize(arg) for arg in args]
@@ -32,13 +32,13 @@ class Weak:
 
         # Two words are always types, so "steel/gost" doesn't turn into Seel.
         if num_args == 1 and (closest_mon := Weak.close_pokemon(args[0])):
-            return f"i don't know what pokemon \"{shorten(orig_args[0])}\" is so i'll guess that you meant {closest_mon}\n\n" + self.get_weak_pokemon(closest_mon)
+            return f"hmm... \"{shorten(orig_args[0])}\"? guess you meant {closest_mon}.\n\n" + self.get_weak_pokemon(closest_mon)
 
         answer = ""
 
         for i in range(num_args):
             if closest_type := game_lists.types.close_match(args[i]):
-                answer += f"i don't know what type \"{shorten(orig_args[i])}\" is so i'll guess that you meant {closest_type}\n"
+                answer += f"hmm... \"{shorten(orig_args[i])}\"? guess you meant {closest_type}.\n"
                 args[i] = closest_type
 
         answer += "\n" if len(answer) > 0 else ""

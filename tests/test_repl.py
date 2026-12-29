@@ -112,13 +112,13 @@ def test_the_exclamation_mark_is_optional(repl, web, line):
 
 
 def test_typos_are_forgiven_like_in_discord(repl, web):
-    assert 'ummmm... "snomm"? perhaps you meant snom?' in repl.run("dt snomm")
+    assert 'hmm... "snomm"? guess you meant snom.' in repl.run("dt snomm")
 
 
 @pytest.mark.parametrize("name", ["dt", "dex", "compare", "weak", "learn", "ds", "ms", "sprite", "shiny", "art", "pick"])
 def test_commands_without_a_query_explain_themselves(repl, name):
     assert f"!{name}" in repl.run(name)
-    assert repl.repl.last.messages[0].content.count("remember") == 1
+    assert f"``!{name} " in repl.repl.last.messages[0].content
 
 
 def test_dex_is_a_card_with_stats_types_and_a_picture(repl, web):
@@ -171,7 +171,7 @@ def test_ms_and_compare(repl, web, monkeypatch):
 
 def test_learn_and_pick(repl):
     assert "Pikachu can learn Surf" in repl.run("learn pikachu, surf")
-    assert "i randomly selected: socks" in repl.run("pick socks")
+    assert "i'm goin' with socks" in repl.run("pick socks")
 
 
 @pytest.mark.parametrize("command", ["dt snom", "dex snom", "weak snom", "sprite snom", "art snom", "randmon"])
@@ -363,7 +363,7 @@ def test_wtp_right_and_wrong_guesses(repl, game):
     game += ["pikachu", "", "Snom!"]
     text = repl.run("wtp")
     assert text.count("nope, not that one") == 1
-    assert "you got it! it's Snom!" in text
+    assert "nice one! it's Snom!" in text
 
 
 @pytest.mark.parametrize("ending, says", [(TimeoutError(), "time's up! it's Snom!"), (KeyboardInterrupt(), "giving up? it's Snom!"), (EOFError(), "giving up? it's Snom!")])
@@ -453,7 +453,7 @@ def test_the_loop_survives_errors(repl, monkeypatch):
     repl.repl.input.ask = ask
     monkeypatch.setattr(repl.repl, "handle", sometimes_broken)
     assert app.loop(repl.repl, repl.loop) == 0
-    for text in ("something broke", "RuntimeError: boom", "okay, i stopped!", "selected: yay", "> pick two", "selected: two", "wanna leave?", "bye bye!"):
+    for text in ("something broke", "RuntimeError: boom", "okay, i stopped!", "goin' with yay", "> pick two", "goin' with two", "wanna leave?", "bye bye!"):
         assert text in repl.text()
 
 
@@ -476,8 +476,8 @@ def test_pasted_commands_do_not_stop_each_other(repl, monkeypatch):
     monkeypatch.setattr(repl.repl, "handle", sometimes_broken)
     app.loop(repl.repl, repl.loop)
     text = repl.text()
-    places = [text.index(part) for part in ("> pick a", "selected: a", "> boom", "RuntimeError: boom", "> pick b", "selected: b", "selected: c", "skipped the other 2")]
-    assert places == sorted(places) and "selected: d" not in text
+    places = [text.index(part) for part in ("> pick a", "goin' with a", "> boom", "RuntimeError: boom", "> pick b", "goin' with b", "goin' with c", "skipped the other 2")]
+    assert places == sorted(places) and "goin' with d" not in text
 
 
 def show_welcome(width: int, ai: bool = False, past: list[str] = ()) -> str:

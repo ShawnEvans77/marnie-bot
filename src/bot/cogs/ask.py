@@ -90,11 +90,11 @@ def error_message(error: Exception) -> str:
         message = str(getattr(error, "message", error)).lower()
 
         if isinstance(error, anthropic.AuthenticationError):
-            return "my api key isn't working... someone tell the owner to check it 🖤"
+            return "my api key isn't working... someone tell the owner to check it"
         if isinstance(error, anthropic.PaymentRequiredError) or "credit" in message or "spend limit" in message:
-            return "i'm out of question money for now... someone tell the owner lmao 🖤"
+            return "i'm out of question money for now... someone tell the owner"
         if isinstance(error, anthropic.RateLimitError):
-            return "too many questions at once... try again in a minute <3"
+            return "too many questions at once... try again in a minute"
         if isinstance(error, (anthropic.APIConnectionError, anthropic.InternalServerError)):
             return "i can't reach my brain right now... try again in a bit?"
 
@@ -271,7 +271,7 @@ class Ask(commands.Cog):
             shown = f"{linked} [image]".strip() if sent else linked
             quoted = f"<message>\n{ask_utils.name_of(ctx.author)}: {shown}\n</message>"
         else:
-            await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image or a link, and i'll tell you what i think of it <3")
+            await say(ctx, f"reply to a message with ``{command.prefix}comment``, or attach an image or a link, and i'll tell you what i think of it")
             return
 
         if await self.too_long(ctx, question or ""):
@@ -345,7 +345,7 @@ class Ask(commands.Cog):
     @commands.command()
     async def settle(self, ctx, *, query: str = None):
         if ctx.guild is None:
-            await say(ctx, "i can only settle arguments inside a server, silly!")
+            await say(ctx, "i can only settle arguments in a server, not in dms.")
             return
 
         replied = await self.replied_to(ctx)
@@ -412,7 +412,7 @@ class Ask(commands.Cog):
     @commands.command()
     async def review(self, ctx, *, query: str = None):
         if ctx.guild is None:
-            await say(ctx, "i can only review chats inside a server, silly!")
+            await say(ctx, "i can only review chats in a server, not in dms.")
             return
 
         replied = await self.replied_to(ctx)
@@ -454,7 +454,7 @@ class Ask(commands.Cog):
         if len(text) <= claude.max_question_length:
             return False
 
-        await say(ctx, f"that's a lot... keep it under {claude.max_question_length} characters for me <3")
+        await say(ctx, f"that's a lot... keep it under {claude.max_question_length} characters for me")
         return True
 
     async def recent_messages(self, ctx, mode: str):
@@ -520,7 +520,7 @@ class Ask(commands.Cog):
             return False
 
         if await self.get_client() is None:
-            await say(ctx, "i'm not set up to answer questions yet... the owner needs to add an api key 🖤")
+            await say(ctx, "i'm not set up to answer questions yet... the owner needs to add an api key")
             return False
 
         group = claude.groups[mode]
@@ -528,13 +528,13 @@ class Ask(commands.Cog):
         reason = limits.check(ctx.author.id, mode)
 
         if reason == "total":
-            await say(ctx, f"i've used up all of today's {group}... try again tomorrow <3")
+            await say(ctx, f"i've used up all of today's {group}... try again tomorrow")
             return False
         if reason == "user":
-            await say(ctx, f"you've used all {claude.limits[group]['per_user']} of your {group} for today lmao. try again tomorrow 💕")
+            await say(ctx, f"you've used all {claude.limits[group]['per_user']} of your {group} for today. try again tomorrow")
             return False
         if reason == "command":
-            await say(ctx, f"you've used all {claude.command_limits[mode]} of your ``{command.prefix}{mode}`` uses for today lmao. you still have ``{command.prefix}ask`` tho 💕")
+            await say(ctx, f"you've used all {claude.command_limits[mode]} of your ``{command.prefix}{mode}`` uses for today. you've still got ``{command.prefix}ask``, though")
             return False
 
         # Every AI command except the ones in no_cooldown starts the shared cooldown.
@@ -543,7 +543,7 @@ class Ask(commands.Cog):
             *(used.seconds_left(ctx.author.id, claude.shared_cooldown_seconds) for used in self.limits.values()),
         )
         if wait > 0:
-            await say(ctx, f"slow down... try again in {duration(wait)} <3")
+            await say(ctx, f"slow down... try again in {duration(wait)}")
             return False
 
         limits.use(ctx.author.id, mode)
@@ -756,7 +756,7 @@ class Ask(commands.Cog):
 
         text = answer_text(response)
         if text is None:
-            await say(ctx, "i'd rather not answer that one, sorry 🖤")
+            await say(ctx, "i'd rather not answer that one, sorry")
             return
 
         if response.stop_reason == "max_tokens":

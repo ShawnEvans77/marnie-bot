@@ -11,7 +11,7 @@ def test_muted_in_dms_replies_instead_of_crashing(marnie):
 
     asyncio.run(marnie.bot.get_command("muted")(ctx))
 
-    assert ctx.sent == ["i can only check who's muted inside a server, silly!"]
+    assert ctx.sent == ["i can only check who's muted in a server, not in dms."]
 
 
 def test_pick_with_no_options_names_pick(marnie):
@@ -20,7 +20,7 @@ def test_pick_with_no_options_names_pick(marnie):
     asyncio.run(marnie.bot.get_command("pick")(ctx, query=None))
 
     assert "``!weak``" not in ctx.sent[0]
-    assert "``!pick`` command" in ctx.sent[0]
+    assert "``!pick socks, shoes``" in ctx.sent[0]
 
 
 def test_weak_finder_can_be_imported_first():
@@ -55,7 +55,7 @@ def test_pick_ignores_blank_options(marnie):
     for query in ("socks,", ",socks", " , ,socks, "):
         ctx = FakeCtx()
         asyncio.run(marnie.bot.get_command("pick")(ctx, query=query))
-        assert ctx.sent == ["i randomly selected: socks"]
+        assert ctx.sent == ["i'm goin' with socks"]
 
 
 def test_pick_with_only_commas_explains_itself(marnie):

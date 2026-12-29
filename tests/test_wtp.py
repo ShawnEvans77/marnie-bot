@@ -174,11 +174,11 @@ def time_out():
     raise asyncio.TimeoutError
 
 
-QUESTION = "**who's that pokemon?** type its name! you have 30 seconds."
+QUESTION = "**who's that pokemon?** type its name, you've got 30 seconds."
 
 
 @pytest.mark.parametrize('guess, answer', [
-    (winner, "it's **Landorus**! <@7> got it!"),
+    (winner, "it's **Landorus**! nice one, <@7>."),
     (time_out, "time's up! it's **Landorus**!"),
 ])
 def test_wtp_deletes_the_question_and_keeps_the_answer(marnie, monkeypatch, guess, answer: str):
@@ -202,7 +202,7 @@ def test_wtp_round_still_ends_if_the_question_cant_be_deleted(marnie, monkeypatc
 
     play_round(marnie, monkeypatch, ctx, winner)
 
-    assert ctx.log == [("send", QUESTION), ("send", "it's **Landorus**! <@7> got it!"), ("delete", QUESTION)]
+    assert ctx.log == [("send", QUESTION), ("send", "it's **Landorus**! nice one, <@7>."), ("delete", QUESTION)]
     assert marnie.bot.get_cog("WhosThatPokemon").active_channels == set()
 
 

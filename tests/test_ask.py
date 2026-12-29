@@ -469,12 +469,12 @@ def test_other_ai_commands_share_one_cooldown():
     asyncio.run(cog.explain.callback(cog, ctx, question="hi"))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 minute"
 
     clock.now = 59
     asyncio.run(cog.review.callback(cog, ctx, query=None))
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 1 second <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 second"
 
     clock.now = 60
     asyncio.run(cog.review.callback(cog, ctx, query=None))
@@ -504,11 +504,11 @@ def test_explain_has_its_own_limit_inside_the_shared_one():
 
     ask_many(cog, ctx, "explain", 6)
     assert len(messages.calls) == 3
-    assert ctx.sent[-1] == "you've used all 3 of your ``!explain`` uses for today lmao. you still have ``!ask`` tho 💕"
+    assert ctx.sent[-1] == "you've used all 3 of your ``!explain`` uses for today. you've still got ``!ask``, though"
 
     ask_many(cog, ctx, "ask", 18)
     assert len(messages.calls) == 20
-    assert ctx.sent[-1] == "you've used all 20 of your questions for today lmao. try again tomorrow 💕"
+    assert ctx.sent[-1] == "you've used all 20 of your questions for today. try again tomorrow"
 
 
 def test_ask_can_use_up_the_questions_before_explain():
@@ -575,7 +575,7 @@ def test_refusal_logs_its_category_but_not_the_question(caplog, details, categor
 
     asyncio.run(cog.ask.callback(cog, ctx, question="my secret question"))
 
-    assert ctx.sent == ["i'd rather not answer that one, sorry 🖤"]
+    assert ctx.sent == ["i'd rather not answer that one, sorry"]
     assert f"ask refused, category: {category}" in caplog.text
     assert "secret" not in caplog.text
 
@@ -704,7 +704,7 @@ def test_settle_has_its_own_limits():
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 minute"
 
     # Using up the day's settles still leaves questions.
     cog.limits["settles"].user_counts[ASH.id] = claude.limits["settles"]["per_user"]
@@ -721,7 +721,7 @@ def test_settle_daily_limit_message():
     asyncio.run(cog.settle.callback(cog, ctx, query=None))
 
     assert not messages.calls
-    assert ctx.sent == [f"you've used all {claude.limits['settles']['per_user']} of your settles for today lmao. try again tomorrow 💕"]
+    assert ctx.sent == [f"you've used all {claude.limits['settles']['per_user']} of your settles for today. try again tomorrow"]
 
 
 def test_review_reads_the_chat():
@@ -789,7 +789,7 @@ def test_review_cooldown_is_one_minute():
     asyncio.run(cog.review.callback(cog, ctx))
 
     assert len(messages.calls) == 1
-    assert ctx.sent[-1] == "slow down... try again in 1 minute <3"
+    assert ctx.sent[-1] == "slow down... try again in 1 minute"
 
 
 def reply_to(original):

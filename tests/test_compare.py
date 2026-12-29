@@ -144,7 +144,7 @@ def test_the_command_sends_one_embed_with_a_picture(marnie, web):
 
 
 def test_typos_are_noted(marnie, web):
-    assert run(marnie, "garchommp, dragonite").sent == ['ummmm... "garchommp"? perhaps you meant garchomp?']
+    assert run(marnie, "garchommp, dragonite").sent == ['hmm... "garchommp"? guess you meant garchomp.']
 
 
 @pytest.mark.parametrize("error", [aiohttp.ClientError(), asyncio.TimeoutError(), OSError("bad picture")])
@@ -169,7 +169,7 @@ def test_without_permission_to_embed(marnie, web):
 
 @pytest.mark.parametrize("query, expected", [
     (None, "!compare garchomp, dragonite"), ("garchomp", "only **one**"), ("snom, pikachu, ditto", "**3**"), (",", "**0**"),
-    ("garchomp, chomp", "both times, silly"), ("garchomp, qqqqqqq", "i don't think qqqqqqq is a pokemon"),
+    ("garchomp, chomp", "both times. it's a tie"), ("garchomp, qqqqqqq", "i don't think qqqqqqq is a pokemon"),
     ("xxxxxxx, qqqqqqq", "i don't think xxxxxxx is a pokemon... check your spelling?\ni don't think qqqqqqq"),
 ])
 def test_mistakes_are_explained(marnie, query, expected):

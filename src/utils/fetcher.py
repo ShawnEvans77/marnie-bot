@@ -274,7 +274,7 @@ class Fetcher:
         found = [(query, *Fetcher.pokemon_name(query)) for query in (first, second)]
 
         if unknown := [Fetcher.not_a_pokemon(query) for query, name, _ in found if not name]: return "\n".join(unknown)
-        if found[0][1] == found[1][1]: return f"that's {found[0][1]} both times, silly! it's a tie <3"
+        if found[0][1] == found[1][1]: return f"that's {found[0][1]} both times. it's a tie, then."
 
         return tuple(DexEntry(kind="pokemon", name=name, data=Fetcher.get(urls.poke_url+name).json(),
                               note=Fetcher.fuzzy(query, name).strip() if fuzzy else None) for query, name, fuzzy in found)
@@ -348,7 +348,7 @@ class Fetcher:
     def fuzzy(erroneous: str, correct: str) -> str:
         '''Message for an approximate string match.'''
 
-        return f"ummmm... \"{shorten(erroneous)}\"? perhaps you meant {correct}?\n"
+        return f"hmm... \"{shorten(erroneous)}\"? guess you meant {correct}.\n"
     
     @staticmethod
     def get_effect(json) -> str:

@@ -23,7 +23,7 @@ def test_dt_pokemon():
     assert "_Fire_/_Flying_" in f.dt("zardy")
     assert "Bulbasaur" in f.dt("001")
     assert "**Rayquaza-Mega" in f.dt("mega rayquaza")
-    assert "ummmm... \"diance\"? perhaps you meant diancie?" in f.dt("diance")
+    assert "hmm... \"diance\"? guess you meant diancie." in f.dt("diance")
     assert "Komala" in f.dt("kamala")
     assert "Musharna" in f.dt("biden")
     assert "Alakazam-Mega" in f.dt("mega alakasham")
@@ -33,7 +33,7 @@ def test_dt_pokemon():
 def test_dt_item():
     assert "Poke Ball" in f.dt("poke-ball")
     assert f"**{format.generation}**: 9" in f.dt("tera shell")
-    assert "ummmm... \"mold breakerrrrr\"? perhaps you meant mold-breaker?" in f.dt("mold breakerrrrr")
+    assert "hmm... \"mold breakerrrrr\"? guess you meant mold-breaker." in f.dt("mold breakerrrrr")
 
 @pytest.mark.network
 def test_dt_ability():

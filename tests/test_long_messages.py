@@ -40,4 +40,4 @@ def test_pick_never_cuts_the_option_it_picked(marnie):
 
     asyncio.run(marnie.bot.get_command("pick")(ctx, query=LONG))
 
-    assert "".join(ctx.sent).replace("i randomly selected:", "").strip() == LONG
+    assert "".join(ctx.sent).replace("i'm goin' with", "").strip() == LONG

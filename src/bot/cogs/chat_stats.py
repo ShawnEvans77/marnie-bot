@@ -39,7 +39,7 @@ class ChatStats(commands.Cog):
 
             if query is not None:
                 if ctx.guild is None:
-                    await ctx.send("i can only look up someone's messages inside a server, silly!")
+                    await ctx.send("i can only look up someone's messages in a server, not in dms.")
                     return
 
                 target_member = find_member(ctx.guild, query)

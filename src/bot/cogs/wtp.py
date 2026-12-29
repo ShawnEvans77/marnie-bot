@@ -17,7 +17,7 @@ class WhosThatPokemon(commands.Cog):
     @commands.command()
     async def wtp(self, ctx):
         if ctx.channel.id in self.active_channels:
-            await ctx.send("a round of who's that pokemon is already going on here! type your guess.")
+            await ctx.send("there's already a round goin' in here. type your guess.")
             return
 
         self.active_channels.add(ctx.channel.id)
@@ -31,7 +31,7 @@ class WhosThatPokemon(commands.Cog):
                 return
 
             question = await ctx.send(
-                f"**who's that pokemon?** type its name! you have {TIMEOUT_SECONDS} seconds.",
+                f"**who's that pokemon?** type its name, you've got {TIMEOUT_SECONDS} seconds.",
                 file=discord.File(BytesIO(wtp_round["silhouette"]), filename="wtp.png"),
             )
 
@@ -52,7 +52,7 @@ class WhosThatPokemon(commands.Cog):
                 except asyncio.TimeoutError:
                     await ctx.send(f"time's up! it's **{wtp_round['name']}**!", file=reveal)
                 else:
-                    await ctx.send(f"it's **{wtp_round['name']}**! {winner.author.mention} got it!", file=reveal)
+                    await ctx.send(f"it's **{wtp_round['name']}**! nice one, {winner.author.mention}.", file=reveal)
             finally:
                 await self.delete_question(question)
         finally:

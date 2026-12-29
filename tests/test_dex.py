@@ -325,7 +325,7 @@ def test_dex_finds_pokemon_the_same_way_dt_does(query: str, title: str, evolutio
 def test_dex_fuzzy_match_keeps_the_note_out_of_the_embed():
     entry = f.dex("diance")
 
-    assert entry.note == "ummmm... \"diance\"? perhaps you meant diancie?"
+    assert entry.note == "hmm... \"diance\"? guess you meant diancie."
     assert dex_embed.build_embed(entry).title == "Diancie • #719"
 
 
@@ -491,7 +491,7 @@ def test_dex_command_says_what_it_guessed_above_the_embed(marnie):
     asyncio.run(marnie.bot.get_command("dex")(ctx, query="mega alakasham"))
 
     content, kwargs = ctx.calls[0]
-    assert content == "ummmm... \"mega alakasham\"? perhaps you meant alakazam-mega?"
+    assert content == "hmm... \"mega alakasham\"? guess you meant alakazam-mega."
     assert kwargs["embed"].title == "Alakazam-Mega • #65"
 
 

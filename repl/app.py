@@ -280,7 +280,7 @@ class Repl:
             return
 
         self.show_picture(game["silhouette"])
-        self.say(f"**who's that pokemon?** type its name! you have {limits.wtp_seconds} seconds.")
+        self.say(f"**who's that pokemon?** type its name, you've got {limits.wtp_seconds} seconds.")
 
         deadline = time.monotonic() + limits.wtp_seconds
         ending = "time's up! it's"
@@ -294,7 +294,7 @@ class Repl:
                 break
             if time.monotonic() > deadline: break
             if wtp_round.guess_matches(guess, game):
-                ending = "you got it! it's"
+                ending = "nice one! it's"
                 break
             if guess: self.say("nope, not that one... keep going!")
 
