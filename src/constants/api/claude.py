@@ -72,11 +72,10 @@ max_question_length = 1000
 replied_max_characters = 2000
 
 # !ask, !explain, and !comment also read the chat around them, so follow-ups make sense: up to this many
-# messages, sent within this many minutes, and at most this many characters of them.
-# That adds about 0.6 cents to a question in a busy channel, and never more than about 1.1.
+# messages, however old they are, and at most this many characters of them.
+# That adds about 0.6 cents to a question, and never more than about 1.1.
 # A message can be longer here than in !settle, so that a whole !explain answer fits.
 context_limit = 50
-context_minutes = 60
 context_max_characters = 7500
 context_max_message_characters = 1000
 

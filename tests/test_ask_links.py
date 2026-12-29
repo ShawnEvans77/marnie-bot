@@ -216,6 +216,13 @@ def test_a_linked_photo_in_the_chat_is_only_opened_when_asked():
     assert cog.bot.downloads == [PHOTO]
 
 
+def test_a_question_reads_a_post_from_hours_ago():
+    post = message(GARY, X_LINK, 1, 282, embeds=[x_post(photo=None)])
+    reply = message(ASH, "steroids probably", 2, 18, reply_to(post))
+
+    assert f"gary: {POST_WORDS}\n" in ask_with(question="translate the tweet gary posted", history=[post, reply])
+
+
 def test_a_plain_review_reads_links_but_opens_nothing():
     cog, messages = make_link_cog(response("ok"))
 

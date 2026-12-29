@@ -98,7 +98,7 @@ Without a key, Marnie still runs, and these commands just say she isn't set up y
 
 Here is what gets sent to the Claude API. In a server, all five commands can look up members when an answer depends on who someone is. A lookup sends their usernames, nicknames, ids, join dates, and account creation dates. Every question also sends the name, username, and id of the person asking, the date and time, the names of the server and channel, and the names and kinds of up to 100 of the server's channels, so she can answer things like "which channel is voice chat?". Channels that someone reading her answer couldn't see are never sent.
 
-!ask, !explain, and !comment also read up to 50 messages from the hour before, with the time each one was sent, so a follow-up like "what about 32 bit?" makes sense. If you reply to a message, she reads that message and the chat around it instead, so you can reply to one of her old answers to pick it back up. Those messages are sent with the question. If she isn't allowed to read the channel's history, she answers without it.
+!ask, !explain, and !comment also read the last 50 messages, however old they are, with the time each one was sent, so a follow-up like "what about 32 bit?" makes sense. If you reply to a message, she reads that message and the chat around it instead, so you can reply to one of her old answers to pick it back up. Those messages are sent with the question. If she isn't allowed to read the channel's history, she answers without it.
 
 Claude reads and writes times in New York time, which you can change with `time_zone` in claude.py. When she tells you what time something happens, Marnie turns it into a Discord timestamp, so everyone sees it in their own time zone.
 

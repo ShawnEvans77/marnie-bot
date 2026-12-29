@@ -6,7 +6,7 @@ from ...utils import ask as ask_utils, images, previews, times
 from ...utils.text import duration, join, plural, split_message
 from dataclasses import dataclass, field
 from yarl import URL
-import discord, aiohttp, asyncio, base64, datetime, logging, os, sys
+import discord, aiohttp, asyncio, base64, logging, os, sys
 
 log = logging.getLogger(__name__)
 
@@ -419,16 +419,11 @@ class Ask(commands.Cog):
 
         It only helps Claude follow along, so it's empty when nobody talked or Marnie can't read the chat.'''
 
-        center = ctx.message if replied is None else replied
-        nearby = datetime.timedelta(minutes=claude.context_minutes)
-
         try:
             history = [message async for message in ctx.channel.history(
                 limit=claude.context_limit,
                 around=replied,
-                after=center.created_at - nearby,
-                before=min(center.created_at + nearby, ctx.message.created_at),
-                oldest_first=False,
+                before=ctx.message.created_at,
             )]
         except READ_ERRORS as error:
             log.warning("answering without the chat, because it couldn't be read: %s", type(error).__name__)

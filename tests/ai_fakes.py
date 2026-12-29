@@ -119,7 +119,7 @@ class FakeChannel(FakeGuildChannel):
             raise discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "Unknown Message")
         return self.stored[message_id]
 
-    async def history(self, limit=None, before=None, after=None, around=None, oldest_first=None):
+    async def history(self, limit=None, before=None, around=None):
         '''Newest first, like Discord. Times are only checked when they're given as times.'''
 
         end = len(self.recent)
@@ -128,8 +128,6 @@ class FakeChannel(FakeGuildChannel):
 
         for item in reversed(self.recent[max(0, end - limit):end]):
             if isinstance(before, datetime.datetime) and item.created_at >= before:
-                continue
-            if after is not None and item.created_at <= after:
                 continue
             yield item
 

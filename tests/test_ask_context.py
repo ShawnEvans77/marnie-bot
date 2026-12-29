@@ -24,6 +24,8 @@ POINTER_CHAT = (
     '[6:55 am] ash: !ask in a 64 bit system how big is a pointer?\n'
     '[6:55 am] marnie (you) (replying to ash: "!ask in a 64 bit system how big is a pointer?"): 8 bytes <3'
 )
+# The same chat from 3,000 minutes ago.
+OLD_POINTER_CHAT = POINTER_CHAT.replace("[6:55 am]", "[dec 30 2025, 5:00 am]")
 
 
 @pytest.mark.parametrize("name", ["ask", "explain"])
@@ -38,20 +40,22 @@ def test_a_follow_up_sees_the_last_question_and_answer(name):
     assert "{" not in prompt
 
 
-def test_a_question_only_sees_the_newest_messages_from_the_last_hour():
-    old = [message(GARY, "ancient", 1, claude.context_minutes)]
-    new = [message(GARY, f"line {number}.", 100 + number) for number in range(claude.context_limit + 1)]
+def test_a_question_only_sees_the_newest_messages():
+    chat = [message(GARY, f"line {number}.", 100 + number) for number in range(claude.context_limit + 1)]
 
-    assert "ancient" not in ask_with(history=[*old, *new[:3]])
-
-    prompt = ask_with(history=new)
+    prompt = ask_with(history=chat)
     assert "line 0." not in prompt
     assert "line 1." in prompt and f"line {claude.context_limit}." in prompt
 
 
-def test_a_question_in_a_quiet_channel_has_no_chat():
-    for history in ([], pointer_chat(minutes_ago=300)):
-        assert ask_with(history=history) == f"what about 32 bit?\n\n{persona.lengths['ask']}"
+def test_a_question_in_an_empty_channel_has_no_chat():
+    assert ask_with(history=[]) == f"what about 32 bit?\n\n{persona.lengths['ask']}"
+
+
+def test_a_question_sees_old_messages_with_their_date():
+    prompt = ask_with(history=pointer_chat(minutes_ago=3000))
+
+    assert f"<chat>\n{OLD_POINTER_CHAT}\n</chat>" in prompt
 
 
 def test_replying_to_an_old_answer_brings_back_its_question():
@@ -59,8 +63,8 @@ def test_replying_to_an_old_answer_brings_back_its_question():
     chat = pointer_chat(minutes_ago=3000)
     prompt = ask_with(history=[*chat, *later], reference=reply_to(chat[1]))
 
-    old_chat = POINTER_CHAT.replace("[6:55 am]", "[dec 30 2025, 5:00 am]")
-    assert f"<chat>\n{old_chat}\n</chat>" in prompt
+    assert f"<chat>\n{OLD_POINTER_CHAT}\n[6:59 am] gary: later 0.\n" in prompt
+    assert f"later {claude.context_limit - 1}." not in prompt
     assert "ash is replying to the message below" in prompt
     assert "<message>\nmarnie: 8 bytes <3\n</message>\n\nwhat about 32 bit?" in prompt
 
@@ -76,8 +80,8 @@ def test_replying_to_a_message_without_words_still_reads_the_chat():
 def test_comment_reads_the_chat_before_and_after_the_message():
     original = message(GARY, "eevee is the best starter", 7, 200)
     chat = [
-        message(ASH, "too early", 5, 261), message(ASH, "which starter is best?", 6, 201), original,
-        message(OTHER, "it isn't a starter", 8, 199), message(OTHER, "too late", 9, 139),
+        message(ASH, "which starter is best?", 6, 201), original, message(OTHER, "it isn't a starter", 8, 199),
+        message(OTHER, "sent after the command", 9, -1),
     ]
     prompt = ask_with("comment", None, history=chat, reference=reply_to(original))
 
