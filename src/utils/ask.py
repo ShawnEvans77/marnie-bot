@@ -451,7 +451,7 @@ def member_list(members, max_members: int) -> str:
         shown = name_of(member)
         others = []
         for name in (getattr(member, "global_name", None), member.name):
-            other = clean_name(name).lower()
+            other = clean_name((name or "").lower())
             if other and other != shown and other not in others:
                 others.append(other)
 
@@ -471,5 +471,6 @@ def clean_name(name: str | None) -> str:
 def name_of(member) -> str:
     '''What to call someone in a prompt: their display name, or their username if that has nothing to show.'''
 
-    name = clean_name(getattr(member, "display_name", None)) or clean_name(getattr(member, "name", None))
-    return name.lower() or "someone"
+    # Lowercase comes first, or a name like </CHAT> would turn into a real tag after it was cleaned.
+    names = (getattr(member, "display_name", None), getattr(member, "name", None))
+    return next(filter(None, (clean_name((name or "").lower()) for name in names)), "someone")

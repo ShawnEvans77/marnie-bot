@@ -31,7 +31,7 @@ max_retries = 1
 
 # Spending limits. Each command belongs to one group, and each group has its own
 # cooldown per person, daily limit per person, and daily limit for the whole bot.
-# A use counts as soon as the command is typed, and is given back if the answer fails.
+# A use counts as soon as the command is typed, and is given back if it fails before Claude responds.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
 # Worst case for a whole day, with every limit used up: about $3.70, plus a little for member lookups,

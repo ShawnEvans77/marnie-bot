@@ -177,7 +177,7 @@ Marnie also announces mutes without being asked. When someone is timed out, she 
 
 ### Ask Marnie
 
-These use the Claude API. [AI answers](#ai-answers-ask-explain-comment-settle-review) explains how to turn them on and what they send. The daily limits start over at midnight UTC, and a use is given back if she couldn't answer.
+These use the Claude API. [AI answers](#ai-answers-ask-explain-comment-settle-review) explains how to turn them on and what they send. The daily limits start over at midnight UTC, and a use is given back if something goes wrong before Claude responds.
 
 * !**ask** {question} - Answers a question in Marnie's voice, as briefly as the question allows: a few words for a simple fact, and at most about 6 sentences for a broad question. Use !explain for more detail. She reads the last few messages too, so you can ask a follow-up, or reply to a message to ask about it. Attach an image or reply to one, and she looks at it, or ask about one in the chat, like "!ask is the image above real?". Links with a preview, like X posts, work the same way (both work for every AI command). Each person gets 20 questions a day, with no wait between them. After any of the other AI commands, a person has to wait 1 minute before using another one, but !ask still works. The whole bot answers at most 100 a day, counting !explain and !comment. A question can be up to 1,000 characters long.
 * !**explain** {question} - Like !ask, but answers in more detail, about 8 sentences. This is the one to use for "tell me everything about X" questions. Each person gets 3 a day, and they count toward !ask's 20.
