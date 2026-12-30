@@ -4,8 +4,9 @@ The API key is read from ANTHROPIC_API_KEY in .env. These limits keep the bill s
 
 model = "claude-opus-5-6"
 
-# Thinking depth. "low" is plenty for chat and keeps each answer cheap.
-effort = "low"
+# Thinking depth. "medium" is being tried out to see if answers get better. "low" is cheaper, because thinking is
+# billed as output and counts toward max_tokens below.
+effort = "medium"
 
 # Hard caps on how many tokens one answer may use, thinking included.
 # The prompt asks for short answers; these only stop a runaway answer.
@@ -34,6 +35,7 @@ max_retries = 1
 # A use counts as soon as the command is typed, and is given back if it fails before Claude responds.
 # !settle and !review read 100 messages, so they cost
 # about twice as much as a question (about 2 cents) and get smaller limits.
+# These costs were worked out at low effort, so medium costs somewhat more.
 # Worst case for a whole day, with every limit used up: about $3.70, plus a little for member lookups,
 # about $8 more if every answer also looked at as many images as it may, about $1 more if every command
 # was also about two profile pictures, and about 40 cents more if
